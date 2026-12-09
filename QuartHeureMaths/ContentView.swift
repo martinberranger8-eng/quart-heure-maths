@@ -162,48 +162,60 @@ struct SiteHomeView: View {
     private var isDark: Bool { scheme == .dark }
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                VStack(spacing: 12) {
-                    Image("SiteLogo").resizable().scaledToFit().frame(width: 74, height: 74).accessibilityLabel("Logo Le Quart d’Heure Maths")
-                    Text("Le Quart d’Heure Maths").font(.title.bold()).multilineTextAlignment(.center).foregroundStyle(SitePalette.indigo)
-                    Text("Vidéos courtes, exercices interactifs et progressifs, suivi de vos progrès.")
-                        .font(.subheadline).multilineTextAlignment(.center).foregroundStyle(.secondary)
-                    Label("De la 6e à la Terminale", systemImage: "sparkles").font(.caption.bold())
-                        .padding(.horizontal, 14).padding(.vertical, 8).modifier(GlassHero())
-                }
-                .frame(maxWidth: .infinity).padding(.vertical, 28).padding(.horizontal, 16)
-                .background(LinearGradient(colors: isDark ? [Color(red: 50/255, green: 36/255, blue: 77/255), Color(red: 38/255, green: 67/255, blue: 80/255)] : [Color(red: 237/255, green: 230/255, blue: 251/255), Color(red: 227/255, green: 243/255, blue: 250/255)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 26))
-                levelGroup("Collège", levels: Array(Level.all.prefix(4)), tint: SitePalette.violet)
-                levelGroup("Lycée", levels: Array(Level.all.dropFirst(4)), tint: SitePalette.orange)
-                Text("Cours et exercices disponibles progressivement dans cette version. La progression reste sur cet appareil.")
-                    .font(.footnote).foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: 950).padding()
-        }
-        .background(LinearGradient(colors: isDark ? [Color(red: 18/255, green: 18/255, blue: 42/255), Color(red: 15/255, green: 26/255, blue: 51/255)] : [Color(red: 237/255, green: 233/255, blue: 254/255), Color(red: 219/255, green: 234/255, blue: 254/255)], startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea())
+            VStack(alignment: .leading, spacing: 26) {
+                ZStack {
+                    LinearGradient(colors: isDark ? [Color(red: 50/255, green: 36/255, blue: 77/255), Color(red: 38/255, green: 67/255, blue: 80/255)] : [Color(red: 237/255, green: 230/255, blue: 251/255), Color(red: 246/255, green: 234/255, blue: 247/255), Color(red: 227/255, green: 243/255, blue: 250/255)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    GeometryReader { proxy in
+                        Text("a² + b²").position(x: proxy.size.width * 0.15, y: 36)
+                        Text("π").position(x: proxy.size.width * 0.87, y: 42)
+                        Text("x + y").position(x: proxy.size.width * 0.16, y: proxy.size.height - 30)
+                        Text("÷").position(x: proxy.size.width * 0.88, y: proxy.size.height - 35)
+                    }.font(.system(.title3, design: .serif).italic()).foregroundStyle(SitePalette.indigo.opacity(0.19)).accessibilityHidden(true)
+                    VStack(spacing: 12) {
+                        Image("SiteLogo").resizable().scaledToFit().frame(width: 74, height: 74).accessibilityLabel("Logo Le Quart d’Heure Maths")
+                        Text("Le Quart d’Heure Maths").font(.title.bold()).multilineTextAlignment(.center).foregroundStyle(SitePalette.indigo).fixedSize(horizontal: false, vertical: true)
+                        Text("Vidéos courtes, exercices interactifs et progressifs, suivi de vos progrès.")
+                            .font(.subheadline).multilineTextAlignment(.center).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        Label("De la 6e à la Terminale", systemImage: "sparkles").font(.caption.bold())
+                            .padding(.horizontal, 14).padding(.vertical, 8).modifier(GlassHero())
+                    }.padding(.vertical, 28).padding(.horizontal, 26)
+                }.clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                levelGroup("Collège", subtitle: "Construis des bases solides", levels: Array(Level.all.prefix(4)), tint: SitePalette.violet)
+                levelGroup("Lycée", subtitle: "Continue à progresser", levels: Array(Level.all.dropFirst(4)), tint: SitePalette.orange)
+                Label("Contenus disponibles progressivement. La progression reste sur cet appareil.", systemImage: "info.circle")
+                    .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
+            }.frame(maxWidth: 950).padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 32)
+        }.background(SiteBackground())
     }
-    private func levelGroup(_ title: String, levels: [Level], tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(title).font(.title2.bold())
+    private func levelGroup(_ title: String, subtitle: String, levels: [Level], tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 10) {
+                RoundedRectangle(cornerRadius: 3).fill(tint).frame(width: 5, height: 40)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.title2.bold())
+                    Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
+                }
+            }.padding(.horizontal, 3)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 12)], spacing: 12) {
                 ForEach(levels) { level in
+                    let chapters = catalog.chapters.filter { $0.niveau == level.id }
+                    let videos = chapters.flatMap(\.sousParties).flatMap(\.videos).filter { youtubeID($0) != nil }.count
                     NavigationLink(value: level) {
                         VStack(alignment: .leading, spacing: 12) {
-                            HStack {
+                            HStack(alignment: .top) {
                                 Image(systemName: level.symbol).font(.title2).foregroundStyle(.white).frame(width: 44, height: 44).background(tint, in: RoundedRectangle(cornerRadius: 14))
-                                Spacer()
-                                Text(level.name).font(.headline).foregroundStyle(.primary).multilineTextAlignment(.trailing)
+                                Spacer(minLength: 4)
+                                Image(systemName: "arrow.up.right").font(.caption.bold()).foregroundStyle(SitePalette.indigo)
                             }
-                            let count = catalog.chapters.filter { $0.niveau == level.id }.count
-                            if count == 0 { Text("Bientôt").font(.subheadline).foregroundStyle(.secondary) }
+                            Text(level.name).font(.headline).foregroundStyle(.primary).frame(maxWidth: .infinity, alignment: .leading)
+                            if chapters.isEmpty { Text("Bientôt").font(.subheadline).foregroundStyle(.secondary) }
                             else {
-                                Label("\(count) chapitres", systemImage: "folder").font(.subheadline).foregroundStyle(.secondary)
-                                Text("Voir les chapitres →").font(.subheadline.bold()).foregroundStyle(SitePalette.indigo)
+                                Label("\(chapters.count) chapitres", systemImage: "folder").font(.caption).foregroundStyle(.secondary)
+                                if videos > 0 { Label("\(videos) vidéo\(videos > 1 ? "s" : "")", systemImage: "play.rectangle").font(.caption).foregroundStyle(.secondary) }
+                                Text("Voir les chapitres →").font(.caption.bold()).foregroundStyle(SitePalette.indigo)
                             }
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 128, alignment: .leading).padding(16)
-                        .background(SitePalette.card, in: RoundedRectangle(cornerRadius: 22))
-                        .contentShape(RoundedRectangle(cornerRadius: 22))
+                        }.frame(maxWidth: .infinity, minHeight: 145, alignment: .topLeading).padding(16).modifier(SiteCard())
+                            .contentShape(RoundedRectangle(cornerRadius: 22))
                     }.buttonStyle(.plain)
                 }
             }
@@ -221,23 +233,44 @@ struct SiteSearchView: View {
         }
     }
     var body: some View {
-        List {
-            if results.isEmpty { Text("Aucun chapitre ou notion trouvé.").foregroundStyle(.secondary) }
-            ForEach(results) { chapter in
-                NavigationLink {
-                    ChapterView(chapter: chapter, exerciseFiles: catalog.exerciseFiles)
-                } label: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(chapter.chapitre).font(.headline)
-                        Text("\(chapter.niveau) · \(chapter.section)").font(.caption).foregroundStyle(.secondary)
-                        if let topic = chapter.sousParties.first(where: { $0.label.localizedStandardContains(query.trimmingCharacters(in: .whitespacesAndNewlines)) }) {
-                            Text(topic.label).font(.subheadline).foregroundStyle(SitePalette.indigo)
-                        }
-                    }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Résultats").font(.title2.bold())
+                    Spacer()
+                    SiteBadge(title: "\(results.count) chapitre\(results.count > 1 ? "s" : "")", icon: "magnifyingglass")
+                }.padding(.bottom, 4)
+                if results.isEmpty {
+                    Label("Aucun chapitre ou notion trouvé.", systemImage: "magnifyingglass").foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(20).modifier(SiteCard())
+                }
+                ForEach(results) { chapter in
+                    NavigationLink { ChapterView(chapter: chapter, exerciseFiles: catalog.exerciseFiles) } label: {
+                        VStack(alignment: .leading, spacing: 10) {
+                            SiteBadge(title: levelName(chapter.niveau), icon: "graduationcap")
+                            ChapterCardContents(chapter: chapter, query: query)
+                        }.padding(18).modifier(SiteCard())
+                    }.buttonStyle(.plain)
+                }
+            }.frame(maxWidth: 760).padding(16)
+        }.background(SiteBackground()).accessibilityLabel("Résultats de recherche")
+    }
+}
+
+struct ChapterCardContents: View {
+    let chapter: Chapter
+    let query: String
+    var body: some View {
+        HStack(alignment: .center) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(chapterParts(chapter.chapitre).title).font(.headline).foregroundStyle(.primary)
+                Text(chapter.section).font(.caption).foregroundStyle(.secondary)
+                if let topic = chapter.sousParties.first(where: { $0.label.localizedStandardContains(query.trimmingCharacters(in: .whitespacesAndNewlines)) }) {
+                    Text(topic.label).font(.subheadline).foregroundStyle(SitePalette.indigo).padding(.top, 2)
                 }
             }
+            Spacer(minLength: 4)
+            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(SitePalette.indigo)
         }
-        .accessibilityLabel("Résultats de recherche")
     }
 }
 
@@ -246,48 +279,100 @@ struct SettingsView: View {
     @EnvironmentObject private var progress: LocalProgress
     @AppStorage("appearance.theme") private var theme = "automatic"
     @State private var confirmReset = false
+    private let links: [(String, String, String)] = [
+        ("Nos professeurs", "person.2", "https://lequartheuremaths.fr/professeurs.html"),
+        ("Demander un code élève", "key", "https://lequartheuremaths.fr/demande-code.html"),
+        ("Connexion sur le site", "person.crop.circle", "https://lequartheuremaths.fr/connexion.html"),
+        ("Mon espace sur le site", "chart.bar", "https://lequartheuremaths.fr/mes-resultats.html"),
+        ("Ma classe sur le site", "person.3", "https://lequartheuremaths.fr/mes-resultats.html#classe"),
+        ("Contrôles sur le site", "doc.text", "https://lequartheuremaths.fr/mes-resultats.html#controles"),
+        ("Espace professeur", "graduationcap", "https://lequartheuremaths.fr/prof/"),
+        ("Chaîne YouTube", "play.rectangle", "https://www.youtube.com/@LQHMaths")
+    ]
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    Picker("Thème", selection: $theme) {
-                        Label("Automatique", systemImage: "circle.lefthalf.filled").tag("automatic")
-                        Label("Clair", systemImage: "sun.max").tag("light")
-                        Label("Sombre", systemImage: "moon").tag("dark")
-                    }.pickerStyle(.inline)
-                    Text("Automatique suit le réglage de l’appareil. Le choix est conservé sur cet appareil.").font(.footnote).foregroundStyle(.secondary)
-                } header: { Text("Apparence") }
-                Section("Ma progression") {
-                    LabeledContent("Exercices réussis", value: "\(progress.solvedCount)")
-                    LabeledContent("Tentatives", value: "\(progress.attemptCount)")
-                    Text("Progression locale uniquement : pas de connexion ni de synchronisation avec le site pour le moment.").font(.footnote).foregroundStyle(.secondary)
-                    Button("Effacer la progression", role: .destructive) { confirmReset = true }
-                }
-                Section("Site et ressources") {
-                    Link("Nos professeurs", destination: URL(string: "https://lequartheuremaths.fr/professeurs.html")!)
-                    Link("Demander un code élève", destination: URL(string: "https://lequartheuremaths.fr/demande-code.html")!)
-                    Link("Connexion sur le site", destination: URL(string: "https://lequartheuremaths.fr/connexion.html")!)
-                    Link("Mon espace sur le site", destination: URL(string: "https://lequartheuremaths.fr/mes-resultats.html")!)
-                    Link("Ma classe sur le site", destination: URL(string: "https://lequartheuremaths.fr/mes-resultats.html#classe")!)
-                    Link("Contrôles sur le site", destination: URL(string: "https://lequartheuremaths.fr/mes-resultats.html#controles")!)
-                    Link("Espace professeur", destination: URL(string: "https://lequartheuremaths.fr/prof/")!)
-                    Link("Chaîne YouTube", destination: URL(string: "https://www.youtube.com/@LQHMaths")!)
-                    Text("Ces liens ouvrent le navigateur ou YouTube. Un code utilisé sur le site ne synchronise pas encore l’application.").font(.footnote).foregroundStyle(.secondary)
-                }
-                Section("À propos") {
-                    LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—")
-                    LabeledContent("Langue de l’interface", value: "Français")
-                    Text("Catalogue et exercices embarqués : leur mise à jour nécessite une nouvelle version de l’application. Les vidéos nécessitent Internet.").font(.footnote).foregroundStyle(.secondary)
-                    Link("Mentions légales du site", destination: URL(string: "https://lequartheuremaths.fr/mentions-legales.html")!)
-                    Link("Données personnelles du site", destination: URL(string: "https://lequartheuremaths.fr/donnees-personnelles.html")!)
-                }
-            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    SheetHero(title: "À ta façon", subtitle: "Personnalise ton expérience sur cet appareil.", icon: "slider.horizontal.3")
+                    Text("Apparence").font(.title3.bold())
+                    VStack(spacing: 0) {
+                        themeRow("Automatique", detail: "Suit l’appareil", icon: "circle.lefthalf.filled", value: "automatic")
+                        Divider().padding(.leading, 54)
+                        themeRow("Clair", detail: "Toujours lumineux", icon: "sun.max", value: "light")
+                        Divider().padding(.leading, 54)
+                        themeRow("Sombre", detail: "Plus doux le soir", icon: "moon", value: "dark")
+                    }.padding(12).modifier(SiteCard())
+                    Text("Ma progression").font(.title3.bold())
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack { Label("Exercices réussis", systemImage: "checkmark.circle"); Spacer(); Text("\(progress.solvedCount)").bold() }
+                        HStack { Label("Tentatives", systemImage: "pencil"); Spacer(); Text("\(progress.attemptCount)").bold() }
+                        Text("Enregistrée sur cet appareil uniquement, sans synchronisation avec le site.").font(.footnote).foregroundStyle(.secondary)
+                        Button("Effacer la progression", role: .destructive) { confirmReset = true }.font(.subheadline.bold())
+                    }.frame(maxWidth: .infinity, alignment: .leading).padding(18).modifier(SiteCard())
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("Site et ressources").font(.title3.bold())
+                        Text("Ces liens s’ouvrent à l’extérieur de l’application.").font(.footnote).foregroundStyle(.secondary)
+                    }
+                    VStack(spacing: 0) {
+                        ForEach(Array(links.enumerated()), id: \.offset) { index, link in
+                            if index > 0 { Divider().padding(.leading, 52) }
+                            externalRow(link.0, icon: link.1, url: link.2)
+                        }
+                    }.padding(12).modifier(SiteCard())
+                    Text("Un code utilisé sur le site ne synchronise pas encore l’application.").font(.footnote).foregroundStyle(.secondary)
+                    Text("À propos").font(.title3.bold())
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack { Text("Version"); Spacer(); Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—").foregroundStyle(.secondary) }
+                        HStack { Text("Langue de l’interface"); Spacer(); Text("Français").foregroundStyle(.secondary) }
+                        Text("Catalogue embarqué : sa mise à jour nécessite une nouvelle version de l’application. Les vidéos nécessitent Internet.").font(.footnote).foregroundStyle(.secondary)
+                        externalRow("Mentions légales du site", icon: "doc.text", url: "https://lequartheuremaths.fr/mentions-legales.html")
+                        externalRow("Données personnelles du site", icon: "hand.raised", url: "https://lequartheuremaths.fr/donnees-personnelles.html")
+                    }.frame(maxWidth: .infinity, alignment: .leading).padding(18).modifier(SiteCard())
+                }.frame(maxWidth: 700).padding(16).padding(.bottom, 22)
+            }.background(SiteBackground())
             .navigationTitle("Réglages").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } } }
             .confirmationDialog("Effacer toute la progression sur cet appareil ?", isPresented: $confirmReset, titleVisibility: .visible) {
                 Button("Effacer", role: .destructive) { progress.reset() }
             }
         }
+    }
+    private func themeRow(_ title: String, detail: String, icon: String, value: String) -> some View {
+        Button { theme = value } label: {
+            HStack(spacing: 12) {
+                Image(systemName: icon).foregroundStyle(SitePalette.indigo).frame(width: 38, height: 38).background(SitePalette.indigo.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
+                VStack(alignment: .leading, spacing: 2) { Text(title).font(.subheadline.bold()).foregroundStyle(.primary); Text(detail).font(.caption).foregroundStyle(.secondary) }
+                Spacer()
+                Image(systemName: theme == value ? "checkmark.circle.fill" : "circle").foregroundStyle(theme == value ? SitePalette.indigo : Color.secondary)
+            }.padding(.vertical, 9).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityAddTraits(theme == value ? .isSelected : [])
+    }
+    private func externalRow(_ title: String, icon: String, url: String) -> some View {
+        Link(destination: URL(string: url)!) {
+            HStack(spacing: 12) {
+                Image(systemName: icon).foregroundStyle(SitePalette.indigo).frame(width: 34, height: 34).background(SitePalette.indigo.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+                Text(title).font(.subheadline.weight(.medium)).foregroundStyle(.primary)
+                Spacer(minLength: 4)
+                Image(systemName: "arrow.up.right").font(.caption.bold()).foregroundStyle(SitePalette.indigo)
+            }.padding(.vertical, 9).contentShape(Rectangle())
+        }
+    }
+}
+
+struct SheetHero: View {
+    let title: String
+    let subtitle: String
+    let icon: String
+    var body: some View {
+        HStack(alignment: .center, spacing: 14) {
+            Image(systemName: icon).font(.title2).foregroundStyle(.white).frame(width: 52, height: 52).background(Color.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 16))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.title2.bold()).foregroundStyle(.white)
+                Text(subtitle).font(.subheadline).foregroundStyle(Color.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(20)
+            .background(LinearGradient(colors: [Color(red: 39/255, green: 35/255, blue: 125/255), Color(red: 91/255, green: 62/255, blue: 190/255)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 24))
     }
 }
 
@@ -332,6 +417,13 @@ func chapterTint(_ section: String) -> Color {
         if section.contains("donnee") { return dark ? UIColor(red: 0.45, green: 0.88, blue: 0.70, alpha: 1) : UIColor(red: 0.06, green: 0.42, blue: 0.32, alpha: 1) }
         return dark ? UIColor(red: 0.77, green: 0.69, blue: 1, alpha: 1) : UIColor(red: 109/255, green: 40/255, blue: 217/255, alpha: 1)
     })
+}
+func chapterIcon(_ section: String) -> String {
+    let section = canonicalChapter(section)
+    if section.contains("geometr") { return "triangle" }
+    if section.contains("mesure") { return "ruler" }
+    if section.contains("donnee") { return "chart.bar.xaxis" }
+    return "plus.forwardslash.minus"
 }
 func levelName(_ id: String) -> String { Level.all.first(where: { $0.id == id })?.name ?? id }
 
@@ -445,8 +537,10 @@ struct ChapterCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 12) {
-                Text(parts.code ?? "•").font(.subheadline.bold()).foregroundStyle(tint)
-                    .frame(minWidth: 45, minHeight: 40).background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+                VStack(spacing: 4) {
+                    Image(systemName: chapterIcon(chapter.section)).font(.headline)
+                    if let code = parts.code { Text(code).font(.caption2.bold()) }
+                }.foregroundStyle(tint).frame(width: 48, height: 52).background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
                 VStack(alignment: .leading, spacing: 4) {
                     Text(parts.title).font(.headline).foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true)
                     Text(chapter.section).font(.caption).foregroundStyle(.secondary)
@@ -566,12 +660,16 @@ func youtubeID(_ string: String) -> String? {
 struct VideoPlayerView: View {
     let videoID: String
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            YouTubePlayer(videoID: videoID).frame(minHeight: 200).aspectRatio(16/9, contentMode: .fit)
-            Text("Lecteur YouTube officiel. Les vues sont comptabilisées selon les règles de YouTube.")
-                .font(.footnote).foregroundStyle(.secondary)
-            Spacer()
-        }.padding().navigationTitle("Vidéo").navigationBarTitleDisplayMode(.inline)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                SheetHero(title: "La vidéo", subtitle: "Une explication à regarder à ton rythme.", icon: "play.rectangle.fill")
+                VStack(alignment: .leading, spacing: 12) {
+                    YouTubePlayer(videoID: videoID).frame(minHeight: 200).aspectRatio(16/9, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 14))
+                    Label("Lecteur YouTube officiel. Les vues sont comptabilisées selon les règles de YouTube.", systemImage: "info.circle")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }.padding(14).modifier(SiteCard())
+            }.frame(maxWidth: 700).padding(16)
+        }.background(SiteBackground()).navigationTitle("Vidéo").navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -802,6 +900,23 @@ struct ExercisePanel<Content: View>: View {
     }
 }
 
+struct AnswerRow: View {
+    let text: String
+    let selected: Bool
+    var prefix: String? = nil
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            if let prefix { Text(prefix).font(.subheadline.bold()).foregroundStyle(SitePalette.indigo).frame(width: 22) }
+            else { Image(systemName: selected ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(selected ? SitePalette.indigo : Color.secondary) }
+            Text(text).foregroundStyle(.primary).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).padding(.horizontal, 13).padding(.vertical, 5)
+            .background(SitePalette.indigo.opacity(selected ? 0.14 : 0.045), in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(SitePalette.indigo.opacity(selected ? 0.7 : 0.15), lineWidth: selected ? 2 : 1))
+            .contentShape(RoundedRectangle(cornerRadius: 14))
+    }
+}
+
 struct NativeExerciseView: View {
     let record: ExerciseRecord
     @EnvironmentObject private var progress: LocalProgress
@@ -875,7 +990,9 @@ struct NativeExerciseView: View {
                         Button {
                             checked = false
                             if let index = arranged.firstIndex(of: choice) { arranged.remove(at: index) } else { arranged.append(choice) }
-                        } label: { HStack { Text(arranged.firstIndex(of: choice).map { "\($0 + 1)." } ?? "○"); Text(choice) } }.foregroundStyle(.primary)
+                        } label: {
+                            AnswerRow(text: choice, selected: arranged.contains(choice), prefix: arranged.firstIndex(of: choice).map { "\($0 + 1)" })
+                        }.buttonStyle(.plain).accessibilityValue(arranged.contains(choice) ? "Sélectionné" : "Non sélectionné")
                     }
                 } else if kind == "associer" {
                     ForEach(Array(pairs.enumerated()), id: \.offset) { index, pair in
@@ -892,6 +1009,7 @@ struct NativeExerciseView: View {
                         if let field = piece.field {
                             if field.choices.isEmpty {
                                 TextField(field.fraction ? "Fraction : numérateur/dénominateur" : "Réponse", text: Binding(get: { completed[field.index] ?? "" }, set: { completed[field.index] = $0; checked = false }))
+                                    .padding(14).background(SitePalette.indigo.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
                             } else {
                                 Picker("Choisir", selection: Binding(get: { completed[field.index] ?? "" }, set: { completed[field.index] = $0; checked = false })) {
                                     Text("Choisir…").tag("")
@@ -901,7 +1019,8 @@ struct NativeExerciseView: View {
                         } else { Text(piece.text) }
                     }
                 } else if kind == "nombre" {
-                    TextField("Réponse", text: $number).keyboardType(.numbersAndPunctuation).onChange(of: number) { _ in checked = false }
+                    TextField("Écris ta réponse", text: $number).keyboardType(.numbersAndPunctuation).onChange(of: number) { _ in checked = false }
+                        .padding(14).background(SitePalette.indigo.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
                 } else if kind == "vrai-faux" {
                     ForEach(Array(choices.enumerated()), id: \.offset) { index, choice in
                         VStack(alignment: .leading) {
@@ -918,8 +1037,8 @@ struct NativeExerciseView: View {
                             checked = false
                             if kind == "qcm" { selected = [choice] }
                             else if selected.contains(choice) { selected.remove(choice) } else { selected.insert(choice) }
-                        } label: { Label(choice, systemImage: selected.contains(choice) ? "checkmark.circle.fill" : "circle") }
-                            .foregroundStyle(.primary)
+                        } label: { AnswerRow(text: choice, selected: selected.contains(choice)) }
+                            .buttonStyle(.plain).accessibilityValue(selected.contains(choice) ? "Sélectionné" : "Non sélectionné")
                     }
                 }
                 Button {
@@ -931,12 +1050,16 @@ struct NativeExerciseView: View {
                 }.buttonStyle(.borderedProminent).tint(SitePalette.indigo).disabled(!canVerify)
             }
             if checked {
-                ExercisePanel(wasCorrect ? "Bonne réponse !" : "Ce n’est pas encore ça") {
-                    Text(correctionText)
+                ExercisePanel {
+                    Label(wasCorrect ? "Bonne réponse !" : "Ce n’est pas encore ça", systemImage: wasCorrect ? "checkmark.circle.fill" : "arrow.triangle.2.circlepath.circle.fill")
+                        .font(.headline).foregroundStyle(wasCorrect ? Color.green : SitePalette.indigo)
+                    Text(correctionText).lineSpacing(4)
                 }
             }
             if !exercise.aide.isEmpty {
-                ExercisePanel { Button { hint.toggle() } label: { Label(hint ? "Masquer le coup de pouce" : "Coup de pouce", systemImage: "lightbulb.fill").font(.headline) }; if hint { Text(exercise.aide) } }
+                ExercisePanel { Button { hint.toggle() } label: {
+                    HStack { Label(hint ? "Masquer le coup de pouce" : "Coup de pouce", systemImage: "lightbulb.fill").font(.headline); Spacer(); Image(systemName: hint ? "chevron.up" : "chevron.down").font(.caption.bold()) }
+                }; if hint { Text(exercise.aide).lineSpacing(4).frame(maxWidth: .infinity, alignment: .leading).padding(14).background(SitePalette.indigo.opacity(0.08), in: RoundedRectangle(cornerRadius: 14)) } }
             }
             if record.alternatives.count > 1 {
                 ExercisePanel { Button("Refaire avec d’autres nombres") {
@@ -980,21 +1103,52 @@ func readableCourse(_ text: String) -> String {
         .replacingOccurrences(of: "**", with: "")
         .replacingOccurrences(of: "(?m)^#{1,3}\\s*", with: "", options: .regularExpression)
 }
+struct CourseBlock: Identifiable {
+    let id: Int
+    let kind: String
+    let text: String
+}
+func courseBlocks(_ source: String) -> [CourseBlock] {
+    guard let regex = try? NSRegularExpression(pattern: "\\[(?:/?retenir|/?exemple|image)\\]") else { return [CourseBlock(id: 0, kind: "text", text: source)] }
+    let ns = source as NSString
+    var blocks: [CourseBlock] = [], position = 0, kind = "text"
+    for match in regex.matches(in: source, range: NSRange(location: 0, length: ns.length)) {
+        let segment = ns.substring(with: NSRange(location: position, length: match.range.location - position)).trimmingCharacters(in: .whitespacesAndNewlines)
+        if !segment.isEmpty { blocks.append(CourseBlock(id: blocks.count, kind: kind, text: segment)) }
+        let tag = ns.substring(with: match.range)
+        if tag == "[image]" { blocks.append(CourseBlock(id: blocks.count, kind: "image", text: "")) }
+        else if tag == "[retenir]" { kind = "retenir" }
+        else if tag == "[exemple]" { kind = "exemple" }
+        else { kind = "text" }
+        position = match.range.location + match.range.length
+    }
+    let tail = ns.substring(from: position).trimmingCharacters(in: .whitespacesAndNewlines)
+    if !tail.isEmpty { blocks.append(CourseBlock(id: blocks.count, kind: kind, text: tail)) }
+    return blocks
+}
 struct SimpleCourseView: View {
     let exercise: Exercise
     var body: some View {
-        let chunks = exercise.enonce.components(separatedBy: "[image]")
+        let blocks = courseBlocks(exercise.enonce)
         let image = courseImage(exercise.image)
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                if chunks.count == 1, let image { Image(uiImage: image).resizable().scaledToFit().accessibilityLabel("Illustration du cours") }
-                ForEach(Array(chunks.enumerated()), id: \.offset) { index, chunk in
-                    if index > 0, let image { Image(uiImage: image).resizable().scaledToFit().accessibilityLabel("Illustration du cours") }
-                    Text(readableCourse(chunk)).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
+            VStack(alignment: .leading, spacing: 16) {
+                SheetHero(title: "Le cours pas à pas", subtitle: "Lis, comprends et avance à ton rythme.", icon: "book.fill")
+                if !exercise.image.isEmpty && !blocks.contains(where: { $0.kind == "image" }), let image {
+                    Image(uiImage: image).resizable().scaledToFit().accessibilityLabel("Illustration du cours").padding(14).modifier(SiteCard())
                 }
-            }
-            .frame(maxWidth: 700, alignment: .leading)
-            .padding(20).modifier(SiteCard()).padding(16)
+                ForEach(blocks) { block in
+                    if block.kind == "image" {
+                        if let image { Image(uiImage: image).resizable().scaledToFit().accessibilityLabel("Illustration du cours").padding(14).modifier(SiteCard()) }
+                    } else {
+                        VStack(alignment: .leading, spacing: 12) {
+                            if block.kind == "retenir" { Label("À retenir", systemImage: "star.fill").font(.headline).foregroundStyle(SitePalette.indigo) }
+                            if block.kind == "exemple" { Label("Exemple", systemImage: "pencil.line").font(.headline).foregroundStyle(SitePalette.indigo) }
+                            Text(readableCourse(block.text)).lineSpacing(5).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
+                        }.frame(maxWidth: .infinity, alignment: .leading).padding(20).modifier(SiteCard())
+                    }
+                }
+            }.frame(maxWidth: 700, alignment: .leading).padding(16).padding(.bottom, 16)
         }.background(SiteBackground()).navigationTitle("Cours").navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -1023,20 +1177,32 @@ struct ProgressSummaryView: View {
     @State private var confirm = false
     var body: some View {
         NavigationStack {
-            List {
-                Section("Sur cet appareil") {
-                    LabeledContent("Exercices réussis", value: "\(progress.solvedCount)")
-                    LabeledContent("Tentatives", value: "\(progress.attemptCount)")
-                    Text("Ces résultats ne sont pas synchronisés avec le site ni avec d’autres appareils.").font(.footnote).foregroundStyle(.secondary)
-                }
-                Section { Button("Effacer ma progression", role: .destructive) { confirm = true } }
-            }
-            .navigationTitle("Ma progression")
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    SheetHero(title: "Tes progrès", subtitle: "Chaque exercice est une étape de plus !", icon: "chart.bar.fill")
+                    Text("Sur cet appareil").font(.title3.bold())
+                    HStack(spacing: 12) {
+                        progressTile(value: "\(progress.solvedCount)", title: "Exercices réussis", icon: "checkmark.circle.fill")
+                        progressTile(value: "\(progress.attemptCount)", title: "Tentatives", icon: "pencil")
+                    }
+                    Label("Ces résultats ne sont pas synchronisés avec le site ni avec d’autres appareils.", systemImage: "iphone")
+                        .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(18).modifier(SiteCard())
+                    Button("Effacer ma progression", role: .destructive) { confirm = true }.font(.subheadline.bold()).padding(.horizontal, 4)
+                }.frame(maxWidth: 700).padding(16)
+            }.background(SiteBackground())
+            .navigationTitle("Ma progression").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } } }
             .confirmationDialog("Effacer toute la progression sur cet appareil ?", isPresented: $confirm, titleVisibility: .visible) {
                 Button("Effacer", role: .destructive) { progress.reset() }
             }
         }
+    }
+    private func progressTile(value: String, title: String, icon: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Image(systemName: icon).foregroundStyle(SitePalette.indigo).font(.title3)
+            Text(value).font(.title.bold()).foregroundStyle(.primary)
+            Text(title).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }.frame(maxWidth: .infinity, minHeight: 104, alignment: .leading).padding(16).modifier(SiteCard())
     }
 }
 
@@ -1059,11 +1225,20 @@ struct DesignPreviewView: View {
                         TopicExerciseView(topic: chapter.sousParties[0].label, files: catalog.exerciseFiles.filter { $0.niveau == chapter.niveau && canonicalChapter($0.chapitre) == canonicalChapter(chapter.chapitre) })
                     case "exercise":
                         if let record = sampleExercise() { NativeExerciseView(record: record) } else { Text("Exercice indisponible") }
+                    case "course":
+                        if let course = sampleCourse() { SimpleCourseView(exercise: course) } else { Text("Cours indisponible") }
+                    case "settings": SettingsView()
+                    case "progress": ProgressSummaryView()
                     default: SiteHomeView(catalog: catalog)
                     }
                 } else { ProgressView() }
             }
         }.environmentObject(progress).tint(SitePalette.indigo).task { await catalog.load() }
+    }
+    private func sampleCourse() -> Exercise? {
+        guard let url = Bundle.main.url(forResource: "6e-n1-nombres-entiers", withExtension: "json", subdirectory: "Content/exercices"),
+              let data = try? Data(contentsOf: url), let document = try? JSONDecoder().decode(ExerciseDocument.self, from: data) else { return nil }
+        return document.exercices.first(where: { supportedCourse($0) })
     }
     private func sampleExercise() -> ExerciseRecord? {
         guard let url = Bundle.main.url(forResource: "6e-n1-nombres-entiers", withExtension: "json", subdirectory: "Content/exercices"),
