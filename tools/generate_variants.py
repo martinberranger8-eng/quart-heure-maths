@@ -103,7 +103,9 @@ def valid(e):
     return False
 
 def variants(e):
-    if e['type'].lower() not in TYPES or not e['variables'] or e['image'] or e['figure']: return []
+    if e['type'].lower() not in TYPES or not e['variables'] or e['figure']: return []
+    if e['image'] and (not re.fullmatch(r'[A-Za-z0-9_.-]+\.png',e['image']) or not (ROOT/'images'/e['image']).is_file()): return []
+    if any('[image]' in e[k] for k in FIELDS): return []
     seed=int(hashlib.sha256(json.dumps(e,sort_keys=True,ensure_ascii=False).encode()).hexdigest()[:16],16)
     rng=random.Random(seed); generated=[]; seen=set()
     for _ in range(32):

@@ -126,10 +126,11 @@ private fun completionEqual(actual: String, expected: String): Boolean {
     fun normalized(x: String) = Normalizer.normalize(x.trim().lowercase(Locale.ROOT), Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
     return normalized(actual) == normalized(expected)
 }
-private fun isSupportedExercise(e: Exercise): Boolean {
-    if (e.variables.isNotEmpty() || e.image.isNotEmpty() || e.figure.isNotEmpty()) return false
+private fun isSupportedExercise(context: Context, e: Exercise): Boolean {
+    if (e.variables.isNotEmpty() || e.figure.isNotEmpty()) return false
+    if (e.image.isNotEmpty() && (!e.image.matches(Regex("[A-Za-z0-9_.-]+\\.png")) || runCatching { context.assets.open("images/${e.image}").use { } }.isFailure)) return false
     val fields = listOf(e.prompt, e.answer, e.choices, e.hint, e.correction)
-    if (fields.any { f -> listOf("{", "<", "\$", "\\").any { f.contains(it) } }) return false
+    if (fields.any { f -> listOf("[image]", "{", "<", "\$", "\\").any { f.contains(it) } }) return false
     if (e.type.equals("completer", true)) return completionPieces(e.choices) != null
     if (!e.type.equals("ordre", true) && !e.type.equals("associer", true) && fields.any { "[" in it }) return false
     val choices = e.choices.split("|").map { it.trim() }.filter { it.isNotEmpty() }
@@ -210,7 +211,7 @@ class MainActivity : ComponentActivity() {
             try {
                 val matched = files.filter { it.level == c.level && canonical(it.chapter) == canonical(c.title) }
                 val all = fetchExercises(context, matched, t.title)
-                exercises = all.filter(::isSupportedExercise); courses = all.filter { isSimpleCourse(context, it) }; missingCount = all.size - exercises.size - courses.size
+                exercises = all.filter { isSupportedExercise(context, it) }; courses = all.filter { isSimpleCourse(context, it) }; missingCount = all.size - exercises.size - courses.size
             } catch (_: Exception) { exercisesError = true }
             exercisesLoading = false
         }
@@ -336,6 +337,8 @@ class MainActivity : ComponentActivity() {
 @Composable private fun NativeExercise(exercise: Exercise, progress: LocalProgress, modifier: Modifier = Modifier) {
     var current by remember(exercise) { mutableStateOf(exercise) }
     val kind = current.type.lowercase(Locale.ROOT)
+    val context = LocalContext.current
+    val illustration = remember(current.image) { if (current.image.isEmpty()) null else runCatching { context.assets.open("images/${current.image}").use { BitmapFactory.decodeStream(it)?.asImageBitmap() } }.getOrNull() }
     var shuffled by remember(exercise) { mutableStateOf(current.choices.split("|").map(String::trim).filter(String::isNotEmpty).shuffled()) }
     val arranged = remember(exercise) { mutableStateListOf<String>() }
     val matches = remember(exercise) { mutableStateMapOf<Int, String>() }
@@ -352,6 +355,7 @@ class MainActivity : ComponentActivity() {
     val completionFields = completionPieces(current.choices)?.mapNotNull { it.field } ?: emptyList()
     val canVerify = when (kind) { "ordre" -> arranged.size == choices.size; "associer" -> matches.size == pairs.size && pairs.indices.all { !matches[it].isNullOrEmpty() }; "completer" -> completionFields.isNotEmpty() && completionFields.all { !completed[it.index].isNullOrBlank() }; "nombre" -> plainNumber(number) != null; "vrai-faux" -> answers.size == choices.size; else -> selected.isNotEmpty() }
     LazyColumn(modifier = modifier, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (illustration != null) item { Image(illustration, "Illustration de l’exercice", modifier = Modifier.fillMaxWidth().heightIn(max = 350.dp), contentScale = ContentScale.Fit) }
         item { Text(current.prompt, style = MaterialTheme.typography.titleMedium) }
         when (kind) {
             "ordre" -> {

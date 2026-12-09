@@ -314,9 +314,10 @@ func completionEqual(_ actual: String, _ expected: String) -> Bool {
     return actual.trimmingCharacters(in: .whitespacesAndNewlines).folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR")) == expected.trimmingCharacters(in: .whitespacesAndNewlines).folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR"))
 }
 func supportedExercise(_ e: Exercise) -> Bool {
-    guard e.variables.isEmpty, e.image.isEmpty, e.figure.isEmpty else { return false }
+    guard e.variables.isEmpty, e.figure.isEmpty else { return false }
+    if !e.image.isEmpty && courseImage(e.image) == nil { return false }
     let fields = [e.enonce, e.reponse, e.choix, e.aide, e.correction]
-    guard !fields.contains(where: { $0.contains("{") || $0.contains("<") || $0.contains("$") || $0.contains("\\") }) else { return false }
+    guard !fields.contains(where: { $0.contains("[image]") || $0.contains("{") || $0.contains("<") || $0.contains("$") || $0.contains("\\") }) else { return false }
     let kind = e.type.lowercased()
     if kind == "completer" { return completionPieces(e.choix) != nil }
     if kind != "ordre" && kind != "associer" && fields.contains(where: { $0.contains("[") }) { return false }
@@ -444,7 +445,10 @@ struct NativeExerciseView: View {
     }
     var body: some View {
         Form {
-            Section { Text(exercise.enonce).font(.headline) }
+            Section {
+                if let image = courseImage(exercise.image) { Image(uiImage: image).resizable().scaledToFit().accessibilityLabel("Illustration de l’exercice") }
+                Text(exercise.enonce).font(.headline)
+            }
             Section("Ta réponse") {
                 if kind == "ordre" {
                     Text("Appuie sur les étapes dans le bon ordre ; touche une étape choisie pour la retirer.").font(.footnote)
