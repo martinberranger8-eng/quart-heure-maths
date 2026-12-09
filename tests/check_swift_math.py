@@ -1,0 +1,26 @@
+#!/usr/bin/env python3
+"""Teste avec Swift les fonctions effectivement utilisées par l'interface iOS."""
+from pathlib import Path
+import subprocess
+import tempfile
+
+source = (Path(__file__).resolve().parents[1] / 'QuartHeureMaths/ContentView.swift').read_text(encoding='utf8')
+def extract(start, end):
+    a = source.index(start); return source[a:source.index(end,a)]
+code = 'import Foundation\n' + extract('func plainNumber(', 'struct CompletionField') + extract('func completionEqual(', 'func supportedExercise') + r'''
+assert(completionEqual("-5/6", "−5/6", fraction: true))
+assert(completionEqual("5/-6", "−5/6", fraction: true))
+assert(!completionEqual("-10/12", "−5/6", fraction: true))
+assert(!completionEqual("-5/0", "−5/6", fraction: true))
+assert(!completionEqual("-5/7", "−5/6", fraction: true))
+assert(fractionParts("1000000001/1") == nil)
+assert(completionEqual("2,5", "2.5"))
+assert(completionEqual("Égalité", "egalite"))
+assert(!completionEqual("2,6", "2.5"))
+assert(fractionAnswer("f: −5/6") == "−5/6")
+assert(fractionAnswer("f: 1/0") == nil)
+print("Tests des réponses Swift réussis.")
+'''
+with tempfile.TemporaryDirectory() as d:
+    path=Path(d)/'MathAnswersTest.swift'; path.write_text(code,encoding='utf8')
+    subprocess.run(['swift',str(path)],check=True)
