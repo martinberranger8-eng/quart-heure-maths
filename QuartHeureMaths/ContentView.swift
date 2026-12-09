@@ -9,11 +9,16 @@ struct ExerciseFile: Decodable {
     let chapitre: String
 }
 struct ExerciseDocument: Decodable { let exercices: [Exercise] }
-struct ExerciseRecord { let exercise: Exercise; let source: String }
+struct ExerciseRecord { let exercise: Exercise; let source: String; let identity: String }
+struct ExerciseVariant: Decodable { let enonce, reponse, choix, aide, correction: String }
 struct Exercise: Decodable {
     let sousPartie, type, enonce, reponse, choix, correction, image, variables, figure, aide: String
     let tolerance: String
     let ref: String?
+    func applying(_ v: ExerciseVariant) -> Exercise {
+        Exercise(sousPartie: sousPartie, type: type, enonce: v.enonce, reponse: v.reponse, choix: v.choix,
+                 correction: v.correction, image: image, variables: "", figure: figure, aide: v.aide, tolerance: tolerance, ref: ref)
+    }
 }
 func canonicalChapter(_ s: String) -> String {
     s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR"))
@@ -332,7 +337,15 @@ struct TopicExerciseView: View {
                       let url = Bundle.main.url(forResource: file.fichier, withExtension: "json", subdirectory: "Content/exercices") else { throw URLError(.fileDoesNotExist) }
                 let data = try Data(contentsOf: url)
                 let decoded = try JSONDecoder().decode(ExerciseDocument.self, from: data)
-                found += decoded.exercices.filter { canonicalChapter($0.sousPartie) == canonicalChapter(topic) }.map { ExerciseRecord(exercise: $0, source: file.fichier) }
+                var variants: [String: [ExerciseVariant]] = [:]
+                if let variantURL = Bundle.main.url(forResource: file.fichier, withExtension: "json", subdirectory: "Content/variants"),
+                   let variantData = try? Data(contentsOf: variantURL),
+                   let parsed = try? JSONDecoder().decode([String: [ExerciseVariant]].self, from: variantData) { variants = parsed }
+                found += decoded.exercices.enumerated().compactMap { index, original in
+                    guard canonicalChapter(original.sousPartie) == canonicalChapter(topic) else { return nil }
+                    let displayed = variants[String(index)]?.randomElement().map { original.applying($0) } ?? original
+                    return ExerciseRecord(exercise: displayed, source: file.fichier, identity: exerciseKey(original))
+                }
             }
             exercises = found.filter { supportedExercise($0.exercise) }
             courses = found.filter { supportedCourse($0.exercise) }
@@ -396,7 +409,7 @@ struct NativeExerciseView: View {
                 }
                 Button("Vérifier") {
                     wasCorrect = isCorrect(); checked = true
-                    progress.record(key: record.source + "|" + exerciseKey(exercise), correct: wasCorrect)
+                    progress.record(key: record.source + "|" + record.identity, correct: wasCorrect)
                 }.disabled(!canVerify)
             }
             if checked {

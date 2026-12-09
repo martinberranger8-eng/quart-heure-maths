@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""Prépare des variantes entières de formats simples, sans exécuter de code du site.
+
+Les formes non comprises sont ignorées, jamais corrigées approximativement.
+La référence d'origine reste associée à toutes ses variantes.
+"""
+import ast
+import hashlib
+import json
+import pathlib
+import random
+import re
+import collections
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent / 'Content'
+OUT = ROOT / 'variants'
+OUT.mkdir(exist_ok=True)
+FIELDS = ('enonce', 'reponse', 'choix', 'aide', 'correction')
+TYPES = {'qcm', 'qcm-multiple', 'vrai-faux', 'nombre'}
+class Unsupported(Exception): pass
+
+def calc(expr, env):
+    if len(expr) > 160 or not re.fullmatch(r'[a-zA-Z0-9+*\/()\-\s]+', expr): raise Unsupported()
+    try: tree = ast.parse(expr, mode='eval')
+    except SyntaxError: raise Unsupported()
+    def visit(n):
+        if isinstance(n, ast.Constant) and type(n.value) is int: v = n.value
+        elif isinstance(n, ast.Name) and n.id in env: v = env[n.id]
+        elif isinstance(n, ast.UnaryOp) and isinstance(n.op, (ast.UAdd, ast.USub)):
+            v = visit(n.operand); v = v if isinstance(n.op, ast.UAdd) else -v
+        elif isinstance(n, ast.BinOp) and isinstance(n.op, (ast.Add, ast.Sub, ast.Mult, ast.Div)):
+            a,b = visit(n.left),visit(n.right)
+            if isinstance(n.op, ast.Add): v = a+b
+            elif isinstance(n.op, ast.Sub): v = a-b
+            elif isinstance(n.op, ast.Mult): v = a*b
+            else:
+                if b == 0 or a % b: raise Unsupported()
+                v = a//b
+        else: raise Unsupported()
+        if abs(v)>1_000_000_000: raise Unsupported()
+        return v
+    return visit(tree.body)
+
+def vars_for(defs, rng):
+    env = {}
+    for part in re.split(r'[;\n]+',defs):
+        if not part.strip(): continue
+        m=re.fullmatch(r'\s*([a-zA-Z]|forme)\s*=\s*(.*?)\s*',part)
+        if not m: raise Unsupported()
+        name, val=m.groups()
+        if name == 'forme': raise Unsupported() # blocks [[forme ...]] need dedicated rendering
+        r=re.fullmatch(r'(-?\d+)\s*\.\.\s*(-?\d+)',val)
+        if r:
+            lo,hi=map(int,r.groups())
+            if hi<lo or hi-lo>100000 or max(abs(lo),abs(hi))>1_000_000: raise Unsupported()
+            env[name]=rng.randint(lo,hi)
+        elif '|' in val:
+            values=val.split('|')
+            if not values or any(not re.fullmatch(r'\s*-?\d+\s*',x) for x in values): raise Unsupported()
+            env[name]=int(rng.choice(values).strip())
+        else: env[name]=calc(val,env)
+    return env
+
+def render(s,env):
+    if any(x in s for x in ('$', '<', '[', '\\')): raise Unsupported()
+    def replace(m):
+        n=calc(m.group(1),env)
+        return str(n).replace('-', '−')
+    result=re.sub(r'\{([^{}]+)\}',replace,s)
+    if '{' in result or '}' in result: raise Unsupported()
+    return result
+
+def numeric(s):
+    x=re.sub(r'[\s\u00a0\u202f()%€]','',s)
+    x=re.sub(r'°C?$','',x).replace('−','-').replace('–','-').replace(',','.')
+    return re.fullmatch(r'[+-]?[0-9]+(?:\.[0-9]+)?',x) is not None
+
+def valid(e):
+    opts=[x.strip() for x in e['choix'].split('|') if x.strip()]
+    ans=[x.strip() for x in e['reponse'].split('|') if x.strip()]
+    kind=e['type'].lower()
+    if kind=='qcm':return len(opts)>=2 and len(opts)==len(set(opts)) and opts.count(e['reponse'].strip())==1
+    if kind=='qcm-multiple':return len(opts)>=2 and len(opts)==len(set(opts)) and bool(ans) and len(ans)==len(set(ans)) and all(a in opts for a in ans)
+    if kind=='vrai-faux':return bool(opts) and len(opts)==len(ans) and all(a.upper()[0] in 'VF' for a in ans)
+    if kind=='nombre':return numeric(e['reponse']) and (not e['tolerance'] or (numeric(e['tolerance']) and float(e['tolerance'].replace(',','.'))>=0))
+    return False
+
+def variants(e):
+    if e['type'].lower() not in TYPES or not e['variables'] or e['image'] or e['figure']: return []
+    seed=int(hashlib.sha256(json.dumps(e,sort_keys=True,ensure_ascii=False).encode()).hexdigest()[:16],16)
+    rng=random.Random(seed); generated=[]; seen=set()
+    for _ in range(32):
+        try:
+            env=vars_for(e['variables'],rng)
+            out={k:render(e[k],env) for k in FIELDS}
+            item=dict(e,**out); item['variables']=''
+            if not valid(item): continue
+            signature=json.dumps(out,sort_keys=True,ensure_ascii=False)
+            if signature in seen: continue
+            seen.add(signature); generated.append(out)
+            if len(generated)==8: break
+        except (Unsupported, ValueError, OverflowError): continue
+    return generated
+
+def main():
+    counts=collections.Counter(); size=0
+    for source in sorted((ROOT/'exercices').glob('*.json')):
+        rows=json.loads(source.read_text(encoding='utf-8'))['exercices']; out={}
+        for idx,e in enumerate(rows):
+            v=variants(e)
+            if v: out[str(idx)]=v; counts[e['type']]+=1
+        p=OUT/source.name
+        if out:
+            p.write_text(json.dumps(out,ensure_ascii=False,separators=(',',':')),encoding='utf-8');size+=p.stat().st_size
+        elif p.exists():p.unlink()
+    print('Exercices aléatoires compatibles :',dict(counts),'; taille des variantes :',size,'octets')
+
+if __name__ == '__main__':main()

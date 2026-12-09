@@ -35,7 +35,7 @@ private data class Topic(val title: String, val videos: List<String>)
 private data class ExerciseFile(val name: String, val level: String, val chapter: String)
 private data class Exercise(val topic: String, val type: String, val prompt: String, val answer: String,
     val choices: String, val correction: String, val image: String, val variables: String, val figure: String, val hint: String,
-    val ref: String, val source: String, val tolerance: String)
+    val ref: String, val source: String, val tolerance: String, val identity: String = "")
 private data class CatalogData(val chapters: List<Chapter>, val files: List<ExerciseFile>)
 private data class Level(val id: String, val label: String)
 private val levels = listOf(Level("6e", "6ème"), Level("5e", "5ème"), Level("4e", "4ème"), Level("3e", "3ème"), Level("2nd", "Seconde"), Level("1ere", "Première"), Level("Terminale", "Terminale"))
@@ -65,10 +65,18 @@ private suspend fun fetchExercises(context: Context, files: List<ExerciseFile>, 
     files.flatMap { file ->
         require(file.name.matches(Regex("[A-Za-z0-9_-]+")))
         val json = JSONObject(context.assets.open("exercices/${file.name}.json").bufferedReader(Charsets.UTF_8).use { it.readText() }).getJSONArray("exercices")
-            (0 until json.length()).map { i -> json.getJSONObject(i).let { e ->
-                Exercise(e.getString("sousPartie"), e.getString("type"), e.getString("enonce"), e.getString("reponse"),
-                    e.getString("choix"), e.getString("correction"), e.getString("image"), e.getString("variables"), e.getString("figure"), e.getString("aide"), e.optString("ref", ""), file.name, e.getString("tolerance"))
-            } }.filter { canonical(it.topic) == canonical(topic) }
+        val variants = try { JSONObject(context.assets.open("variants/${file.name}.json").bufferedReader(Charsets.UTF_8).use { it.readText() }) } catch (_: java.io.FileNotFoundException) { JSONObject() }
+        (0 until json.length()).map { i -> json.getJSONObject(i).let { e ->
+            val original = Exercise(e.getString("sousPartie"), e.getString("type"), e.getString("enonce"), e.getString("reponse"),
+                e.getString("choix"), e.getString("correction"), e.getString("image"), e.getString("variables"), e.getString("figure"), e.getString("aide"), e.optString("ref", ""), file.name, e.getString("tolerance"))
+            val group = variants.optJSONArray(i.toString())
+            if (group == null || group.length() == 0) original.copy(identity = exerciseKey(original))
+            else {
+                val v = group.getJSONObject(kotlin.random.Random.nextInt(group.length()))
+                original.copy(prompt = v.getString("enonce"), answer = v.getString("reponse"), choices = v.getString("choix"),
+                    correction = v.getString("correction"), hint = v.getString("aide"), variables = "", identity = exerciseKey(original))
+            }
+        } }.filter { canonical(it.topic) == canonical(topic) }
     }
 }
 private fun plainNumber(input: String): Double? {
@@ -317,7 +325,7 @@ class MainActivity : ComponentActivity() {
                 "vrai-faux" -> choices.indices.all { answers[it] == expected[it].uppercase(Locale.ROOT).startsWith("V") }
                 else -> selected == expected.toSet()
             }
-            checked = true; progress.record(exercise.source + "|" + exerciseKey(exercise), wasCorrect)
+            checked = true; progress.record(exercise.source + "|" + exercise.identity.ifEmpty { exerciseKey(exercise) }, wasCorrect)
         }) { Text("Vérifier") } }
         if (checked) item {
             Text(if (wasCorrect) "Bonne réponse" else "Ce n’est pas encore ça", style = MaterialTheme.typography.titleMedium)
