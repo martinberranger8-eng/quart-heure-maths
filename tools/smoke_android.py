@@ -28,6 +28,7 @@ def wait_node(text):
         except (RuntimeError, ET.ParseError):
             pass
         time.sleep(2)
+    print('Arbre d’accessibilité au moment de l’échec :', data.decode('utf8', 'replace') if 'data' in locals() else 'indisponible', flush=True)
     raise RuntimeError('Élément non trouvé à l’écran : ' + text)
 
 def tap(node):
