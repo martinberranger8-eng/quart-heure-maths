@@ -13,7 +13,7 @@ assert(completionEqual("5/-6", "−5/6", fraction: true))
 assert(!completionEqual("-10/12", "−5/6", fraction: true))
 assert(!completionEqual("-5/0", "−5/6", fraction: true))
 assert(!completionEqual("-5/7", "−5/6", fraction: true))
-assert(fractionParts("1000000001/1") == nil)
+if let _ = fractionParts("1000000001/1") { fatalError("fraction trop grande acceptée") }
 assert(completionEqual("2,5", "2.5"))
 assert(completionEqual("Égalité", "egalite"))
 assert(!completionEqual("2,6", "2.5"))
