@@ -212,7 +212,7 @@ struct ChapterView: View {
                 }
             }
             Section {
-                Text("Les exercices natifs et la synchronisation sont en cours de développement ; seule une partie des QCM est disponible dans cette version de travail.")
+                Text("Les exercices natifs et la synchronisation sont en cours de développement ; seule une partie des cours et des QCM est disponible dans cette version de travail.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
@@ -284,6 +284,7 @@ struct TopicExerciseView: View {
     let topic: String
     let files: [ExerciseFile]
     @State private var exercises: [ExerciseRecord] = []
+    @State private var courses: [ExerciseRecord] = []
     @State private var unsupported = 0
     @State private var loading = true
     @State private var message: String?
@@ -294,6 +295,13 @@ struct TopicExerciseView: View {
             else {
                 Section {
                     Text("Version de travail : seuls certains QCM sont disponibles. Avec un code élève, les réponses vérifiées sont envoyées au site.").font(.footnote).foregroundStyle(.secondary)
+                }
+                if !courses.isEmpty {
+                    Section("Cours pas à pas") {
+                        ForEach(Array(courses.enumerated()), id: \.offset) { index, course in
+                            NavigationLink("Étape \(index + 1)") { SimpleCourseView(exercise: course.exercise) }
+                        }
+                    }
                 }
                 Section("QCM disponibles") {
                     if exercises.isEmpty { Text("Aucun QCM compatible dans cette notion pour le moment.") }
@@ -321,7 +329,8 @@ struct TopicExerciseView: View {
                 found += decoded.exercices.filter { canonicalChapter($0.sousPartie) == canonicalChapter(topic) }.map { ExerciseRecord(exercise: $0, source: file.fichier) }
             }
             exercises = found.filter { supportedQCM($0.exercise) }
-            unsupported = found.count - exercises.count
+            courses = found.filter { supportedCourse($0.exercise) }
+            unsupported = found.count - exercises.count - courses.count
         } catch { message = "Impossible de charger les exercices. Vérifie ta connexion et réessaie." }
     }
 }
@@ -495,4 +504,28 @@ func exerciseKey(_ exercise: Exercise) -> String {
     var hash: UInt32 = 0x811c9dc5
     for unit in text.utf16 { hash = (hash ^ UInt32(unit)) &* 0x01000193 }
     return String(format: "%08x", hash)
+}
+
+func supportedCourse(_ e: Exercise) -> Bool {
+    guard e.type.lowercased() == "cours", e.variables.isEmpty, e.image.isEmpty, e.figure.isEmpty else { return false }
+    return !e.enonce.contains("{") && !e.enonce.contains("$") && !e.enonce.contains("<") && !e.enonce.contains("[image]") && !e.enonce.contains("[arbre]")
+}
+func readableCourse(_ text: String) -> String {
+    text.replacingOccurrences(of: "[retenir]", with: "\nÀ retenir\n")
+        .replacingOccurrences(of: "[/retenir]", with: "\n")
+        .replacingOccurrences(of: "[exemple]", with: "\nExemple\n")
+        .replacingOccurrences(of: "[/exemple]", with: "\n")
+        .replacingOccurrences(of: "**", with: "")
+        .replacingOccurrences(of: "(?m)^#{1,3}\\s*", with: "", options: .regularExpression)
+}
+struct SimpleCourseView: View {
+    let exercise: Exercise
+    var body: some View {
+        ScrollView {
+            Text(readableCourse(exercise.enonce))
+                .frame(maxWidth: 700, alignment: .leading)
+                .padding(20)
+                .textSelection(.enabled)
+        }.navigationTitle("Cours").navigationBarTitleDisplayMode(.inline)
+    }
 }

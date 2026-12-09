@@ -145,6 +145,8 @@ class MainActivity : ComponentActivity() {
     var files by remember { mutableStateOf<List<ExerciseFile>>(emptyList()) }
     var topic by remember { mutableStateOf<Topic?>(null) }
     var exercise by remember { mutableStateOf<Exercise?>(null) }
+    var course by remember { mutableStateOf<Exercise?>(null) }
+    var courses by remember { mutableStateOf<List<Exercise>>(emptyList()) }
     var exercises by remember { mutableStateOf<List<Exercise>>(emptyList()) }
     var missingCount by remember { mutableIntStateOf(0) }
     var exercisesLoading by remember { mutableStateOf(false) }
@@ -156,7 +158,7 @@ class MainActivity : ComponentActivity() {
     var chapter by remember { mutableStateOf<Chapter?>(null) }
     var video by remember { mutableStateOf<String?>(null) }
     var search by remember(level) { mutableStateOf("") }
-    fun back() { when { showLogin -> { showLogin = false; loginCode = "" }; video != null -> video = null; exercise != null -> exercise = null; topic != null -> topic = null; chapter != null -> chapter = null; level != null -> level = null } }
+    fun back() { when { showLogin -> { showLogin = false; loginCode = "" }; video != null -> video = null; exercise != null -> exercise = null; course != null -> course = null; topic != null -> topic = null; chapter != null -> chapter = null; level != null -> level = null } }
     BackHandler(enabled = level != null || showLogin) { back() }
     LaunchedEffect(retry) {
         loading = true
@@ -170,13 +172,13 @@ class MainActivity : ComponentActivity() {
             try {
                 val matched = files.filter { it.level == c.level && canonical(it.chapter) == canonical(c.title) }
                 val all = fetchExercises(matched, t.title)
-                exercises = all.filter(::isSimpleQCM); missingCount = all.size - exercises.size
+                exercises = all.filter(::isSimpleQCM); courses = all.filter(::isSimpleCourse); missingCount = all.size - exercises.size - courses.size
             } catch (_: Exception) { exercisesError = true }
             exercisesLoading = false
         }
     }
     Scaffold(topBar = {
-        TopAppBar(title = { Text(if (showLogin) "Code élève" else if (video != null) "Vidéo" else if (exercise != null) "Exercice" else topic?.title ?: chapter?.title ?: level?.label ?: "Quart d’Heure Maths") },
+        TopAppBar(title = { Text(if (showLogin) "Code élève" else if (video != null) "Vidéo" else if (exercise != null) "Exercice" else if (course != null) "Cours" else topic?.title ?: chapter?.title ?: level?.label ?: "Quart d’Heure Maths") },
             navigationIcon = { if (level != null || showLogin) IconButton(onClick = { back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour") } },
             actions = { if (!showLogin) IconButton(onClick = { showLogin = true }) { Icon(Icons.Default.AccountCircle, "Code élève") } })
     }) { padding ->
@@ -220,12 +222,21 @@ class MainActivity : ComponentActivity() {
                 Text("Impossible de charger les chapitres. Vérifie ta connexion.")
                 Button(onClick = { retry++ }) { Text("Réessayer") }
             }
+            course != null -> LazyColumn(contentPadding = padding) {
+                item { Text(readableCourse(course!!.prompt), modifier = Modifier.padding(20.dp), style = MaterialTheme.typography.bodyLarge) }
+            }
             exercise != null -> StaticQCM(exercise!!, studentId, Modifier.padding(padding))
             topic != null -> LazyColumn(contentPadding = padding) {
                 item { Text("Version de travail : seuls certains QCM sont disponibles. Avec un code élève, les réponses vérifiées sont envoyées au site.", modifier = Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall) }
                 if (exercisesLoading) item { CircularProgressIndicator(Modifier.padding(16.dp)) }
                 else if (exercisesError) item { Text("Impossible de charger les exercices. Vérifie ta connexion.", modifier = Modifier.padding(16.dp)) }
                 else {
+                    if (courses.isNotEmpty()) {
+                        item { Text("Cours pas à pas", modifier = Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleMedium) }
+                        items(courses.size) { index ->
+                            TextButton(onClick = { course = courses[index] }, modifier = Modifier.fillMaxWidth()) { Text("Étape ${index + 1} →") }
+                        }
+                    }
                     if (exercises.isEmpty()) item { Text("Aucun QCM compatible dans cette notion pour le moment.", modifier = Modifier.padding(16.dp)) }
                     items(exercises.size) { index ->
                         TextButton(onClick = { exercise = exercises[index] }, modifier = Modifier.fillMaxWidth()) { Text("Exercice ${index + 1} →") }
@@ -243,7 +254,7 @@ class MainActivity : ComponentActivity() {
                     }
                     HorizontalDivider()
                 }
-                item { Text("Les exercices natifs et la synchronisation sont en cours de développement ; seule une partie des QCM est disponible dans cette version de travail.", modifier = Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall) }
+                item { Text("Les exercices natifs et la synchronisation sont en cours de développement ; seule une partie des cours et des QCM est disponible dans cette version de travail.", modifier = Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall) }
             }
             level != null -> LazyColumn(contentPadding = padding) {
                 val allInLevel = chapters.filter { it.level == level!!.id }
@@ -432,3 +443,9 @@ private suspend fun sendExercise(id: String, e: Exercise, correct: Boolean) = wi
     post("/api/connexion-code.php", JSONObject().put("id", id), true)
     post("/api/progression.php", JSONObject().put("a", "ex").put("id", id).put("f", e.source).put("k", exerciseKey(e)).put("ok", correct), false)
 }
+
+private fun isSimpleCourse(e: Exercise): Boolean = e.type.equals("cours", true) && e.variables.isEmpty() &&
+    e.image.isEmpty() && e.figure.isEmpty() && listOf("{", "\$", "<", "[image]", "[arbre]").none { e.prompt.contains(it) }
+private fun readableCourse(text: String): String = text.replace("[retenir]", "\nÀ retenir\n")
+    .replace("[/retenir]", "\n").replace("[exemple]", "\nExemple\n").replace("[/exemple]", "\n")
+    .replace("**", "").replace(Regex("(?m)^#{1,3}\\s*"), "")
