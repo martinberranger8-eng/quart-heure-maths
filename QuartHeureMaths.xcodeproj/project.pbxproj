@@ -6,9 +6,11 @@
  objects = {
   A00000000000000000000001 = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 1600; TargetAttributes = {A00000000000000000000002 = {CreatedOnToolsVersion = 16.0; }; }; }; buildConfigurationList = A00000000000000000000003; compatibilityVersion = "Xcode 14.0"; developmentRegion = fr; hasScannedForEncodings = 0; knownRegions = (fr, en, Base); mainGroup = A00000000000000000000004; productRefGroup = A00000000000000000000005; projectDirPath = ""; projectRoot = ""; targets = (A00000000000000000000002); };
   A00000000000000000000002 = {isa = PBXNativeTarget; buildConfigurationList = A00000000000000000000006; buildPhases = (A00000000000000000000007, A00000000000000000000008, A00000000000000000000009); buildRules = (); dependencies = (); name = QuartHeureMaths; productName = QuartHeureMaths; productReference = A0000000000000000000000A; productType = "com.apple.product-type.application"; };
-  A00000000000000000000004 = {isa = PBXGroup; children = (A0000000000000000000000B, A00000000000000000000005); sourceTree = "<group>"; };
+  A00000000000000000000004 = {isa = PBXGroup; children = (A0000000000000000000000B, A00000000000000000000014, A00000000000000000000005); sourceTree = "<group>"; };
   A00000000000000000000005 = {isa = PBXGroup; children = (A0000000000000000000000A); name = Products; sourceTree = "<group>"; };
   A0000000000000000000000B = {isa = PBXGroup; children = (A0000000000000000000000C, A0000000000000000000000D); path = QuartHeureMaths; sourceTree = "<group>"; };
+  A00000000000000000000014 = {isa = PBXFileReference; lastKnownFileType = folder; path = Content; sourceTree = "<group>"; };
+  A00000000000000000000015 = {isa = PBXBuildFile; fileRef = A00000000000000000000014; };
   A0000000000000000000000A = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = QuartHeureMaths.app; sourceTree = BUILT_PRODUCTS_DIR; };
   A0000000000000000000000C = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuartHeureMathsApp.swift; sourceTree = "<group>"; };
   A0000000000000000000000D = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
@@ -16,7 +18,7 @@
   A0000000000000000000000F = {isa = PBXBuildFile; fileRef = A0000000000000000000000D; };
   A00000000000000000000007 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A0000000000000000000000E, A0000000000000000000000F); runOnlyForDeploymentPostprocessing = 0; };
   A00000000000000000000008 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
-  A00000000000000000000009 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+  A00000000000000000000009 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A00000000000000000000015); runOnlyForDeploymentPostprocessing = 0; };
   A00000000000000000000003 = {isa = XCConfigurationList; buildConfigurations = (A00000000000000000000010, A00000000000000000000011); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
   A00000000000000000000006 = {isa = XCConfigurationList; buildConfigurations = (A00000000000000000000012, A00000000000000000000013); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
   A00000000000000000000010 = {isa = XCBuildConfiguration; buildSettings = {SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 16.0; }; name = Debug; };

@@ -1,7 +1,5 @@
 import SwiftUI
 import WebKit
-import CommonCrypto
-import Security
 
 // Catalog comes from the same publicly published data as the website.
 struct SiteData: Decodable { let videos: Videos; let exercices: [ExerciseFile] }
@@ -44,19 +42,14 @@ struct Topic: Decodable, Identifiable {
         loading = true
         defer { loading = false }
         do {
-            let url = URL(string: "https://lequartheuremaths.fr/donnees/publie/site.json")!
-            var request = URLRequest(url: url)
-            request.cachePolicy = .reloadIgnoringLocalCacheData
-            let (data, response) = try await URLSession.shared.data(for: request)
-            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-                throw URLError(.badServerResponse)
-            }
+            guard let url = Bundle.main.url(forResource: "site", withExtension: "json", subdirectory: "Content") else { throw URLError(.fileDoesNotExist) }
+            let data = try Data(contentsOf: url)
             let site = try JSONDecoder().decode(SiteData.self, from: data)
             chapters = site.videos.chapitres
             exerciseFiles = site.exercices
             error = nil
         } catch {
-            self.error = "Impossible de charger les chapitres. Vérifie ta connexion puis réessaie."
+            self.error = "Impossible de charger les chapitres inclus dans l’application."
         }
     }
 }
@@ -78,8 +71,8 @@ struct Level: Identifiable, Hashable {
 
 struct ContentView: View {
     @StateObject private var catalog = Catalog()
-    @StateObject private var session = StudentSession()
-    @State private var showingLogin = false
+    @StateObject private var progress = LocalProgress()
+    @State private var showingProgress = false
     var body: some View {
         NavigationStack {
             Group {
@@ -137,25 +130,20 @@ struct ContentView: View {
                     .background {
                         LinearGradient(colors: [.orange.opacity(0.12), Color(uiColor: .systemBackground), .blue.opacity(0.07)], startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea()
                     }
-                    .refreshable { await catalog.load() }
                 }
             }
             .navigationTitle("Quart d’Heure Maths")
             .toolbar {
-                ToolbarItemGroup(placement: .navigationBarTrailing) {
-                    Button { Task { await catalog.load() } } label: {
-                        Image(systemName: "arrow.clockwise")
-                    }.accessibilityLabel("Actualiser le catalogue")
-                    Button { showingLogin = true } label: {
-                        Image(systemName: session.id == nil ? "person.crop.circle" : "person.crop.circle.fill")
-                    }.accessibilityLabel("Code élève")
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button { showingProgress = true } label: { Image(systemName: "chart.bar.fill") }
+                        .accessibilityLabel("Ma progression")
                 }
             }
             .navigationDestination(for: Level.self) { level in LevelView(level: level, chapters: catalog.chapters.filter { $0.niveau == level.id }, exerciseFiles: catalog.exerciseFiles) }
         }
         .tint(.orange)
-        .environmentObject(session)
-        .sheet(isPresented: $showingLogin) { LoginView().environmentObject(session) }
+        .environmentObject(progress)
+        .sheet(isPresented: $showingProgress) { ProgressSummaryView().environmentObject(progress) }
         .task { await catalog.load() }
     }
 }
@@ -212,7 +200,7 @@ struct ChapterView: View {
                 }
             }
             Section {
-                Text("Les exercices natifs et la synchronisation sont en cours de développement ; seule une partie des cours et des QCM est disponible dans cette version de travail.")
+                Text("Une partie des cours et des exercices est disponible. La progression est enregistrée uniquement sur cet appareil.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
@@ -298,7 +286,7 @@ struct TopicExerciseView: View {
             else if let message { Text(message) }
             else {
                 Section {
-                    Text("Version de travail : seuls certains QCM sont disponibles. Avec un code élève, les réponses vérifiées sont envoyées au site.").font(.footnote).foregroundStyle(.secondary)
+                    Text("Les résultats sont enregistrés sur cet appareil uniquement ; ils ne sont pas synchronisés avec le site.").font(.footnote).foregroundStyle(.secondary)
                 }
                 if !courses.isEmpty {
                     Section("Cours pas à pas") {
@@ -326,27 +314,23 @@ struct TopicExerciseView: View {
             var found: [ExerciseRecord] = []
             for file in files {
                 guard file.fichier.range(of: "^[A-Za-z0-9_-]+$", options: .regularExpression) != nil,
-                      let url = URL(string: "https://lequartheuremaths.fr/donnees/publie/exercices/\(file.fichier).json") else { continue }
-                let (data, response) = try await URLSession.shared.data(from: url)
-                guard let response = response as? HTTPURLResponse, (200..<300).contains(response.statusCode) else { throw URLError(.badServerResponse) }
+                      let url = Bundle.main.url(forResource: file.fichier, withExtension: "json", subdirectory: "Content/exercices") else { throw URLError(.fileDoesNotExist) }
+                let data = try Data(contentsOf: url)
                 let decoded = try JSONDecoder().decode(ExerciseDocument.self, from: data)
                 found += decoded.exercices.filter { canonicalChapter($0.sousPartie) == canonicalChapter(topic) }.map { ExerciseRecord(exercise: $0, source: file.fichier) }
             }
             exercises = found.filter { supportedQCM($0.exercise) }
             courses = found.filter { supportedCourse($0.exercise) }
             unsupported = found.count - exercises.count - courses.count
-        } catch { message = "Impossible de charger les exercices. Vérifie ta connexion et réessaie." }
+        } catch { message = "Impossible de charger les exercices inclus dans l’application." }
     }
 }
 
 struct StaticQCMView: View {
     let record: ExerciseRecord
-    @EnvironmentObject private var session: StudentSession
+    @EnvironmentObject private var progress: LocalProgress
     private var exercise: Exercise { record.exercise }
     @State private var selection: String?
-    @State private var saving = false
-    @State private var saveError: String?
-    @State private var saved = false
     @State private var checked = false
     @State private var hint = false
     var choices: [String] { exercise.choix.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty } }
@@ -355,23 +339,15 @@ struct StaticQCMView: View {
             Section { Text(exercise.enonce).font(.headline) }
             Section("Ta réponse") {
                 ForEach(choices, id: \.self) { choice in
-                    Button { selection = choice; checked = false; saveError = nil; saved = false } label: {
+                    Button { selection = choice; checked = false } label: {
                         Label(choice, systemImage: selection == choice ? "largecircle.fill.circle" : "circle")
-                    }.foregroundStyle(.primary).disabled(saving)
+                    }.foregroundStyle(.primary)
                 }
-                Button(saving ? "Enregistrement…" : "Vérifier") {
-                    checked = true; saved = false; saveError = nil
-                    guard let selection, session.id != nil else { return }
-                    let correct = selection == exercise.reponse.trimmingCharacters(in: .whitespacesAndNewlines)
-                    saving = true
-                    Task {
-                        do { try await session.sendExercise(record, correct: correct); saved = true }
-                        catch { saveError = "Réponse non enregistrée sur le site. Vérifie ta connexion puis réessaie." }
-                        saving = false
-                    }
-                }.disabled(selection == nil || saving)
-                if saved { Label("Réponse enregistrée sur le site", systemImage: "checkmark.circle").font(.footnote) }
-                if let saveError { Text(saveError).foregroundStyle(.red).font(.footnote) }
+                Button("Vérifier") {
+                    guard let selection else { return }
+                    checked = true
+                    progress.record(key: record.source + "|" + exerciseKey(exercise), correct: selection == exercise.reponse.trimmingCharacters(in: .whitespacesAndNewlines))
+                }.disabled(selection == nil)
             }
             if checked {
                 Section(selection == exercise.reponse.trimmingCharacters(in: .whitespacesAndNewlines) ? "Bonne réponse" : "Ce n’est pas encore ça") {
@@ -382,121 +358,6 @@ struct StaticQCMView: View {
                 Section { Button(hint ? "Masquer le coup de pouce" : "Coup de pouce") { hint.toggle() }; if hint { Text(exercise.aide) } }
             }
         }.navigationTitle("Exercice").navigationBarTitleDisplayMode(.inline)
-    }
-}
-
-// Les identifiants dérivés sont des secrets : stockage uniquement dans le trousseau local.
-private enum StudentKeychain {
-    static let service = "fr.lequartheuremaths.student-session"
-    static func load() -> String? {
-        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
-                                    kSecAttrAccount as String: "student", kSecReturnData as String: true,
-                                    kSecMatchLimit as String: kSecMatchLimitOne]
-        var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
-              let data = item as? Data, let id = String(data: data, encoding: .utf8),
-              id.range(of: "^[0-9a-f]{32}$", options: .regularExpression) != nil else { return nil }
-        return id
-    }
-    static func remove() {
-        SecItemDelete([kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: "student"] as CFDictionary)
-    }
-    static func save(_ id: String) throws {
-        remove()
-        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
-                                    kSecAttrAccount as String: "student", kSecValueData as String: Data(id.utf8),
-                                    kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
-        guard SecItemAdd(query as CFDictionary, nil) == errSecSuccess else { throw URLError(.cannotCreateFile) }
-    }
-}
-private func studentID(_ code: String) throws -> String {
-    let bytes = Array(code.uppercased().utf8.filter { (65...90).contains($0) || (48...57).contains($0) })
-    guard !bytes.isEmpty else { throw URLError(.badURL) }
-    let salt = Array("lqhm-identifiant".utf8)
-    let outputLength = 16
-    var output = [UInt8](repeating: 0, count: outputLength)
-    let status = bytes.withUnsafeBytes { password in
-        salt.withUnsafeBytes { saltBuffer in
-            CCKeyDerivationPBKDF(CCPBKDFAlgorithm(kCCPBKDF2), password.baseAddress!.assumingMemoryBound(to: Int8.self), bytes.count,
-                                saltBuffer.baseAddress!.assumingMemoryBound(to: UInt8.self), salt.count,
-                                CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA256), 150_000, &output, outputLength)
-        }
-    }
-    guard status == kCCSuccess else { throw URLError(.unknown) }
-    return output.map { String(format: "%02x", $0) }.joined()
-}
-@MainActor final class StudentSession: ObservableObject {
-    @Published var id: String? = StudentKeychain.load()
-    @Published var busy = false
-    @Published var message: String?
-    func login(code: String, remember: Bool) async {
-        guard !code.isEmpty else { message = "Saisis ton code élève."; return }
-        busy = true; defer { busy = false }
-        do {
-            let derived = try await Task.detached(priority: .userInitiated) { try studentID(code) }.value
-            var request = URLRequest(url: URL(string: "https://lequartheuremaths.fr/api/connexion-code.php")!)
-            request.httpMethod = "POST"; request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try JSONSerialization.data(withJSONObject: ["id": derived])
-            let (data, response) = try await URLSession.shared.data(for: request)
-            guard let response = response as? HTTPURLResponse, (200..<300).contains(response.statusCode),
-                  let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw URLError(.badServerResponse) }
-            guard object["ok"] as? Bool == true else { message = "Code inconnu ou expiré. Vérifie-le et réessaie."; return }
-            if remember { try StudentKeychain.save(derived) } else { StudentKeychain.remove() }
-            id = derived; message = nil
-        } catch { message = "Connexion impossible. Vérifie le réseau et réessaie." }
-    }
-    func sendExercise(_ record: ExerciseRecord, correct: Bool) async throws {
-        guard let id else { throw URLError(.userAuthenticationRequired) }
-        // Le site utilise le même identifiant dérivé pour rouvrir la session et poster une tentative.
-        func post(_ path: String, _ body: [String: Any]) async throws {
-            var request = URLRequest(url: URL(string: "https://lequartheuremaths.fr" + path)!)
-            request.httpMethod = "POST"; request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try JSONSerialization.data(withJSONObject: body)
-            let (data, response) = try await URLSession.shared.data(for: request)
-            guard let response = response as? HTTPURLResponse, (200..<300).contains(response.statusCode),
-                  let object = try JSONSerialization.jsonObject(with: data) as? [String: Any], object["erreur"] == nil else { throw URLError(.badServerResponse) }
-            guard object["ok"] as? Bool == true else { throw URLError(.badServerResponse) }
-        }
-        try await post("/api/connexion-code.php", ["id": id])
-        try await post("/api/progression.php", ["a": "ex", "id": id, "f": record.source, "k": exerciseKey(record.exercise), "ok": correct])
-    }
-    func logout() {
-        StudentKeychain.remove(); id = nil; message = nil
-        // Le serveur maintient aussi un cookie de session.
-        Task {
-            var request = URLRequest(url: URL(string: "https://lequartheuremaths.fr/api/connexion-code.php")!)
-            request.httpMethod = "POST"; request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try? JSONSerialization.data(withJSONObject: ["deconnexion": true])
-            _ = try? await URLSession.shared.data(for: request)
-        }
-    }
-}
-struct LoginView: View {
-    @EnvironmentObject var session: StudentSession
-    @Environment(\.dismiss) var dismiss
-    @State private var code = ""
-    @State private var rememberCode = true
-    var body: some View {
-        NavigationStack {
-            Form {
-                if session.id != nil {
-                    Section { Label("Code élève enregistré", systemImage: "checkmark.circle") }
-                    Section { Button("Se déconnecter", role: .destructive) { session.logout(); dismiss() } }
-                } else {
-                    Section("Ton code élève") {
-                        SecureField("Code élève", text: $code).textInputAutocapitalization(.characters).autocorrectionDisabled()
-                        Toggle("Retenir sur cet appareil", isOn: $rememberCode)
-                        Button(session.busy ? "Connexion…" : "Se connecter") {
-                            Task { await session.login(code: code, remember: rememberCode); if session.id != nil { code = ""; dismiss() } }
-                        }.disabled(session.busy)
-                        if let message = session.message { Text(message).foregroundStyle(.red).font(.footnote) }
-                    }
-                }
-                Section { Text("Les réponses aux QCM compatibles sont envoyées au site. La synchronisation complète est encore en développement.").font(.footnote).foregroundStyle(.secondary) }
-            }
-            .navigationTitle("Code élève")
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } } }
-        }
     }
 }
 
@@ -531,5 +392,46 @@ struct SimpleCourseView: View {
                 .padding(20)
                 .textSelection(.enabled)
         }.navigationTitle("Cours").navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+struct LocalAttempt: Codable { var attempts: Int; var solved: Bool }
+@MainActor final class LocalProgress: ObservableObject {
+    @Published private(set) var records: [String: LocalAttempt]
+    private let key = "local.progress.v1"
+    init() {
+        if let data = UserDefaults.standard.data(forKey: "local.progress.v1"),
+           let value = try? JSONDecoder().decode([String: LocalAttempt].self, from: data) { records = value }
+        else { records = [:] }
+    }
+    func record(key: String, correct: Bool) {
+        var item = records[key] ?? LocalAttempt(attempts: 0, solved: false)
+        item.attempts += 1; item.solved = item.solved || correct; records[key] = item
+        if let data = try? JSONEncoder().encode(records) { UserDefaults.standard.set(data, forKey: self.key) }
+    }
+    func reset() { records = [:]; UserDefaults.standard.removeObject(forKey: key) }
+    var solvedCount: Int { records.values.filter(\.solved).count }
+    var attemptCount: Int { records.values.reduce(0) { $0 + $1.attempts } }
+}
+struct ProgressSummaryView: View {
+    @EnvironmentObject private var progress: LocalProgress
+    @Environment(\.dismiss) private var dismiss
+    @State private var confirm = false
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("Sur cet appareil") {
+                    LabeledContent("Exercices réussis", value: "\(progress.solvedCount)")
+                    LabeledContent("Tentatives", value: "\(progress.attemptCount)")
+                    Text("Ces résultats ne sont pas synchronisés avec le site ni avec d’autres appareils.").font(.footnote).foregroundStyle(.secondary)
+                }
+                Section { Button("Effacer ma progression", role: .destructive) { confirm = true } }
+            }
+            .navigationTitle("Ma progression")
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } } }
+            .confirmationDialog("Effacer toute la progression sur cet appareil ?", isPresented: $confirm, titleVisibility: .visible) {
+                Button("Effacer", role: .destructive) { progress.reset() }
+            }
+        }
     }
 }

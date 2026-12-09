@@ -1,10 +1,11 @@
-# Le Quart d'Heure Maths — apps natives (travail en cours)
+# Le Quart d’Heure Maths — projets natifs
 
-Projet iOS SwiftUI et projet Android Jetpack Compose. La source de contenu est
-le catalogue public de lequartheuremaths.fr. Le lecteur officiel YouTube utilise
-une WebView ; le reste de l'interface est natif.
+Projets iOS SwiftUI et Android Jetpack Compose, en développement. Aucun appel à
+l’API élève : le catalogue et les fichiers d’exercices publics sont intégrés à
+l’application dans `Content/` ; ils correspondent à une copie du site et ne
+se mettent pas encore à jour automatiquement. Les vidéos utilisent le lecteur
+YouTube officiel en ligne. La progression des exercices pris en charge est
+stockée localement sur l’appareil, sans synchronisation avec le site.
 
-**Non terminé** : exercices, synchronisation, localisation, validation sur
-appareils, signatures et publication. Pas une version finale.
-
-`tools/audit_catalogue.py` vérifie le catalogue public sans données élève.
+État : seulement une partie des types d’exercices et des cours est prise en
+charge. Applications non finalisées ; aucune publication de version finale.
