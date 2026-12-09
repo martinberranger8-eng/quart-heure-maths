@@ -46,9 +46,10 @@ jobs:
       - name: Vérifier les fichiers embarqués
         run: |
           APK=android/app/build/outputs/apk/debug/app-debug.apk
-          unzip -l "$APK" | grep -q 'assets/site.json'
-          unzip -l "$APK" | grep -q 'assets/exercices/6e-n1-nombres-entiers.json'
-          unzip -l "$APK" | grep -q 'assets/variants/'
+          unzip -Z1 "$APK" > "$RUNNER_TEMP/apk-files.txt"
+          grep -q 'assets/site.json' "$RUNNER_TEMP/apk-files.txt"
+          grep -q 'assets/exercices/6e-n1-nombres-entiers.json' "$RUNNER_TEMP/apk-files.txt"
+          grep -q 'assets/variants/' "$RUNNER_TEMP/apk-files.txt"
       - uses: actions/upload-artifact@v4
         with:
           name: Android-test-debug
