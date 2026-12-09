@@ -291,64 +291,256 @@ struct SettingsView: View {
     }
 }
 
+// Visual language shared by the native level, chapter and exercise screens.
+struct SiteBackground: View {
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        LinearGradient(colors: scheme == .dark
+            ? [Color(red: 18/255, green: 18/255, blue: 42/255), Color(red: 15/255, green: 26/255, blue: 51/255)]
+            : [Color(red: 237/255, green: 233/255, blue: 254/255), Color(red: 219/255, green: 234/255, blue: 254/255)],
+            startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea()
+    }
+}
+struct SiteCard: ViewModifier {
+    func body(content: Content) -> some View {
+        content.background(SitePalette.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(SitePalette.indigo.opacity(0.08), lineWidth: 1))
+            .shadow(color: SitePalette.indigo.opacity(0.08), radius: 14, x: 0, y: 6)
+    }
+}
+struct SiteBadge: View {
+    let title: String
+    let icon: String
+    var color: Color = SitePalette.indigo
+    var body: some View {
+        Label(title, systemImage: icon).font(.caption.weight(.semibold))
+            .foregroundStyle(color).padding(.horizontal, 11).padding(.vertical, 7)
+            .background(color.opacity(0.10), in: Capsule())
+    }
+}
+func chapterParts(_ title: String) -> (code: String?, title: String) {
+    let parts = title.split(separator: ".", maxSplits: 1).map(String.init)
+    guard parts.count == 2, parts[0].range(of: "^[A-Za-z][0-9]+$", options: .regularExpression) != nil else { return (nil, title) }
+    return (parts[0], parts[1].trimmingCharacters(in: .whitespacesAndNewlines))
+}
+func chapterTint(_ section: String) -> Color {
+    let section = canonicalChapter(section)
+    if section.contains("geometr") { return Color(red: 0.07, green: 0.55, blue: 0.64) }
+    if section.contains("mesure") { return Color(red: 0.73, green: 0.35, blue: 0.06) }
+    if section.contains("donnee") { return Color(red: 0.08, green: 0.48, blue: 0.38) }
+    return SitePalette.violet
+}
+func levelName(_ id: String) -> String { Level.all.first(where: { $0.id == id })?.name ?? id }
+
 struct LevelView: View {
     let level: Level
     let chapters: [Chapter]
     let exerciseFiles: [ExerciseFile]
     @State private var search = ""
-    var filtered: [Chapter] {
-        search.isEmpty ? chapters : chapters.filter { $0.chapitre.localizedCaseInsensitiveContains(search) || $0.section.localizedCaseInsensitiveContains(search) }
+    @State private var selectedSection: String? = nil
+    private var sections: [String] {
+        var seen = Set<String>()
+        return chapters.map(\.section).filter { seen.insert($0).inserted }
+    }
+    private var filtered: [Chapter] {
+        chapters.filter { chapter in
+            (selectedSection == nil || chapter.section == selectedSection) &&
+            (search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+             chapter.chapitre.localizedStandardContains(search) || chapter.section.localizedStandardContains(search) ||
+             chapter.sousParties.contains { $0.label.localizedStandardContains(search) })
+        }
     }
     var body: some View {
-        List {
-            if chapters.isEmpty { Text("Les cours de ce niveau arrivent progressivement.").foregroundStyle(.secondary) }
-            ForEach(filtered) { chapter in
-                NavigationLink {
-                    ChapterView(chapter: chapter, exerciseFiles: exerciseFiles)
-                } label: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(chapter.chapitre).font(.headline)
-                        Text(chapter.section).font(.caption).foregroundStyle(.secondary)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                levelHero
+                if chapters.isEmpty {
+                    Text("Les cours de ce niveau arrivent progressivement.")
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(20).modifier(SiteCard())
+                } else {
+                    searchField
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            filterButton("Tous", section: nil, count: chapters.count)
+                            ForEach(sections, id: \.self) { section in
+                                filterButton(section, section: section, count: chapters.filter { $0.section == section }.count)
+                            }
+                        }.padding(.vertical, 2)
+                    }
+                    if filtered.isEmpty {
+                        VStack(spacing: 8) {
+                            Image(systemName: "magnifyingglass").font(.title2).foregroundStyle(SitePalette.indigo)
+                            Text("Aucun chapitre trouvé").font(.headline)
+                            Text("Essaie une autre recherche ou un autre thème.").font(.subheadline).foregroundStyle(.secondary)
+                        }.frame(maxWidth: .infinity).padding(24).modifier(SiteCard())
+                    }
+                    ForEach(sections, id: \.self) { section in
+                        let group = filtered.filter { $0.section == section }
+                        if !group.isEmpty {
+                            VStack(alignment: .leading, spacing: 12) {
+                                HStack(spacing: 10) {
+                                    RoundedRectangle(cornerRadius: 2).fill(chapterTint(section)).frame(width: 5, height: 25)
+                                    Text(section).font(.title3.bold())
+                                }.padding(.horizontal, 4)
+                                ForEach(group) { chapter in
+                                    NavigationLink { ChapterView(chapter: chapter, exerciseFiles: exerciseFiles) } label: {
+                                        ChapterCard(chapter: chapter)
+                                    }.buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
+                    Text("Contenus disponibles progressivement. La progression reste sur cet appareil.")
+                        .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
+                }
+            }.frame(maxWidth: 760).padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 32)
+        }
+        .background(SiteBackground())
+        .navigationTitle(level.name).navigationBarTitleDisplayMode(.inline)
+    }
+    private var levelHero: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Label(level.id == "6e" || level.id == "5e" || level.id == "4e" || level.id == "3e" ? "COLLÈGE" : "LYCÉE", systemImage: "graduationcap.fill")
+                    .font(.caption.bold()).foregroundStyle(Color.white.opacity(0.85))
+                Spacer()
+                Image(systemName: level.symbol).font(.title2).foregroundStyle(.white.opacity(0.8))
+            }
+            Text("Maths en \(level.name)").font(.largeTitle.bold()).foregroundStyle(.white)
+            Text("Choisis un chapitre et avance à ton rythme.").font(.subheadline).foregroundStyle(Color.white.opacity(0.85))
+            HStack(spacing: 10) {
+                Label("\(chapters.count) chapitres", systemImage: "square.stack.3d.up")
+                Text("•")
+                Label("\(chapters.flatMap(\.sousParties).count) notions", systemImage: "text.book.closed")
+            }.font(.caption.weight(.semibold)).foregroundStyle(.white).padding(.top, 3)
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(22)
+            .background(LinearGradient(colors: [Color(red: 39/255, green: 35/255, blue: 125/255), Color(red: 91/255, green: 62/255, blue: 190/255)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 26))
+    }
+    private var searchField: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass").foregroundStyle(SitePalette.indigo)
+            TextField("Rechercher dans les chapitres", text: $search).autocorrectionDisabled()
+            if !search.isEmpty { Button { search = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }.accessibilityLabel("Effacer la recherche") }
+        }.padding(15).modifier(SiteCard())
+    }
+    private func filterButton(_ title: String, section: String?, count: Int) -> some View {
+        let selected = selectedSection == section
+        return Button { selectedSection = section } label: {
+            HStack(spacing: 6) { Text(title); Text("\(count)").opacity(0.75) }
+                .font(.subheadline.weight(.semibold)).padding(.horizontal, 14).padding(.vertical, 10)
+                .foregroundStyle(selected ? Color.white : SitePalette.indigo)
+                .background(selected ? SitePalette.indigo : SitePalette.card, in: Capsule())
+        }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+struct ChapterCard: View {
+    let chapter: Chapter
+    private var parts: (code: String?, title: String) { chapterParts(chapter.chapitre) }
+    private var tint: Color { chapterTint(chapter.section) }
+    private var videoCount: Int { chapter.sousParties.flatMap(\.videos).filter { youtubeID($0) != nil }.count }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 12) {
+                Text(parts.code ?? "•").font(.subheadline.bold()).foregroundStyle(tint)
+                    .frame(minWidth: 45, minHeight: 40).background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(parts.title).font(.headline).foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true)
+                    Text(chapter.section).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "arrow.up.right").font(.caption.bold()).foregroundStyle(tint)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(Array(chapter.sousParties.prefix(3).enumerated()), id: \.offset) { _, topic in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Circle().fill(tint.opacity(0.65)).frame(width: 5, height: 5)
+                        Text(topic.label).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
+                if chapter.sousParties.count > 3 {
+                    Text("+ \(chapter.sousParties.count - 3) autres notions").font(.caption.weight(.medium)).foregroundStyle(tint).padding(.leading, 13)
+                }
             }
-        }
-        .navigationTitle(level.name)
-        .searchable(text: $search, prompt: "Rechercher un chapitre")
+            Rectangle().fill(tint.opacity(0.12)).frame(height: 1)
+            HStack {
+                Label("\(chapter.sousParties.count) notions", systemImage: "text.book.closed").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                if videoCount > 0 { Label("\(videoCount) vidéo\(videoCount > 1 ? "s" : "")", systemImage: "play.rectangle").font(.caption.weight(.medium)).foregroundStyle(.secondary) }
+                Spacer(minLength: 4)
+                Text("Découvrir →").font(.subheadline.bold()).foregroundStyle(SitePalette.indigo)
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(18).modifier(SiteCard())
     }
 }
 
 struct ChapterView: View {
     let chapter: Chapter
     let exerciseFiles: [ExerciseFile]
+    private var matchingFiles: [ExerciseFile] {
+        exerciseFiles.filter { $0.niveau == chapter.niveau && canonicalChapter($0.chapitre) == canonicalChapter(chapter.chapitre) }
+    }
+    private var parts: (code: String?, title: String) { chapterParts(chapter.chapitre) }
+    private var tint: Color { chapterTint(chapter.section) }
     var body: some View {
-        List {
-            Section("Notions") {
-                ForEach(chapter.sousParties) { topic in
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text(levelName(chapter.niveau).uppercased()).font(.caption.bold()).tracking(1)
+                        Spacer()
+                        if let code = parts.code { Text(code).font(.caption.bold()).padding(.horizontal, 11).padding(.vertical, 6).background(Color.white.opacity(0.16), in: Capsule()) }
+                    }.foregroundStyle(Color.white.opacity(0.9))
+                    Text(parts.title).font(.largeTitle.bold()).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
+                    Text(chapter.section).font(.subheadline).foregroundStyle(Color.white.opacity(0.8))
+                    Label("\(chapter.sousParties.count) notions à découvrir", systemImage: "text.book.closed")
+                        .font(.caption.weight(.semibold)).foregroundStyle(.white)
+                        .padding(.horizontal, 12).padding(.vertical, 8).background(Color.white.opacity(0.13), in: Capsule())
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(22)
+                    .background(LinearGradient(colors: [Color(red: 39/255, green: 35/255, blue: 125/255), tint], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 26))
+                HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 4) {
+                        Text("Les notions du chapitre").font(.title3.bold())
+                        Text("Choisis par où commencer").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Text("\(chapter.sousParties.count)").font(.caption.bold()).foregroundStyle(tint).padding(9).background(tint.opacity(0.12), in: Circle())
+                }.padding(.horizontal, 3)
+                ForEach(Array(chapter.sousParties.enumerated()), id: \.offset) { index, topic in
+                    VStack(alignment: .leading, spacing: 14) {
                         NavigationLink {
-                            TopicExerciseView(topic: topic.label, files: exerciseFiles.filter { $0.niveau == chapter.niveau && canonicalChapter($0.chapitre) == canonicalChapter(chapter.chapitre) })
-                        } label: { Text(topic.label).font(.headline) }
-                        ForEach(Array(topic.videos.enumerated()), id: \.offset) { index, video in
-                            if let videoID = youtubeID(video) {
-                                NavigationLink {
-                                    VideoPlayerView(videoID: videoID)
-                                } label: {
-                                    Label("Vidéo \(index + 1)", systemImage: "play.rectangle")
-                                        .font(.subheadline)
+                            TopicExerciseView(topic: topic.label, files: matchingFiles)
+                        } label: {
+                            HStack(alignment: .center, spacing: 14) {
+                                Text("\(index + 1)").font(.headline.bold()).foregroundStyle(.white)
+                                    .frame(width: 42, height: 42).background(tint, in: RoundedRectangle(cornerRadius: 13))
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(topic.label).font(.headline).foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true)
+                                    Text("Explorer cette notion").font(.caption).foregroundStyle(.secondary)
                                 }
+                                Spacer(minLength: 2)
+                                Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(tint)
+                            }.contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                        let videos = topic.videos.compactMap { youtubeID($0) }
+                        if !videos.isEmpty {
+                            Divider()
+                            ForEach(Array(videos.enumerated()), id: \.offset) { videoIndex, videoID in
+                                NavigationLink { VideoPlayerView(videoID: videoID) } label: {
+                                    HStack {
+                                        Image(systemName: "play.rectangle.fill").foregroundStyle(Color(red: 0.85, green: 0.22, blue: 0.27))
+                                        Text(videos.count == 1 ? "Regarder la vidéo" : "Regarder la vidéo \(videoIndex + 1)").font(.subheadline.weight(.semibold))
+                                        Spacer()
+                                        Image(systemName: "arrow.up.right").font(.caption)
+                                    }.foregroundStyle(SitePalette.indigo).padding(.vertical, 3)
+                                }.buttonStyle(.plain)
                             }
                         }
-                    }
+                    }.padding(17).modifier(SiteCard())
                 }
-            }
-            Section {
-                Text("Une partie des cours et des exercices est disponible. La progression est enregistrée uniquement sur cet appareil.")
-                    .font(.footnote).foregroundStyle(.secondary)
-            }
-        }
-        .navigationTitle(chapter.chapitre)
-        .navigationBarTitleDisplayMode(.inline)
+                Label("Certains cours et exercices ne sont pas encore disponibles dans cette bêta.", systemImage: "info.circle")
+                    .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 3)
+            }.frame(maxWidth: 760).padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 32)
+        }.background(SiteBackground()).navigationTitle(parts.title).navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -501,39 +693,64 @@ struct TopicExerciseView: View {
     @State private var loading = true
     @State private var message: String?
     var body: some View {
-        List {
-            if loading { ProgressView("Chargement des exercices…") }
-            else if let message { Text(message) }
-            else {
-                Section {
-                    Text("Les résultats sont enregistrés sur cet appareil uniquement ; ils ne sont pas synchronisés avec le site.").font(.footnote).foregroundStyle(.secondary)
-                }
-                if !courses.isEmpty {
-                    Section("Cours pas à pas") {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Label("NOTION", systemImage: "book.closed.fill").font(.caption.bold()).tracking(1).foregroundStyle(Color.white.opacity(0.85))
+                    Text(topic).font(.title.bold()).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
+                    Text("Comprendre, puis s’entraîner à son rythme.").font(.subheadline).foregroundStyle(Color.white.opacity(0.85))
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(22)
+                    .background(LinearGradient(colors: [Color(red: 39/255, green: 35/255, blue: 125/255), SitePalette.violet], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 26))
+                if loading {
+                    ProgressView("Chargement des exercices…").frame(maxWidth: .infinity).padding(24).modifier(SiteCard())
+                } else if let message {
+                    Label(message, systemImage: "info.circle").font(.subheadline).frame(maxWidth: .infinity, alignment: .leading).padding(18).modifier(SiteCard())
+                } else {
+                    if !courses.isEmpty {
+                        HStack { Text("Comprendre").font(.title3.bold()); Spacer(); SiteBadge(title: "\(courses.count) étape\(courses.count > 1 ? "s" : "")", icon: "book") }
                         ForEach(Array(courses.enumerated()), id: \.offset) { index, course in
-                            NavigationLink("Étape \(index + 1)") { SimpleCourseView(exercise: course.exercise) }
+                            NavigationLink { SimpleCourseView(exercise: course.exercise) } label: {
+                                HStack(spacing: 13) {
+                                    Image(systemName: "book.fill").font(.headline).foregroundStyle(SitePalette.indigo)
+                                        .frame(width: 46, height: 46).background(SitePalette.indigo.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text("Le cours pas à pas").font(.headline).foregroundStyle(.primary)
+                                        Text("Étape \(index + 1)").font(.subheadline).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(SitePalette.indigo)
+                                }.padding(17).modifier(SiteCard())
+                            }.buttonStyle(.plain)
                         }
                     }
-                }
-                Section("Exercices disponibles") {
-                    if exercises.isEmpty { Text("Aucun exercice compatible dans cette notion pour le moment.") }
+                    HStack { Text("S’entraîner").font(.title3.bold()); Spacer(); SiteBadge(title: "\(exercises.count) disponible\(exercises.count > 1 ? "s" : "")", icon: "pencil") }
+                    if exercises.isEmpty {
+                        Text("Aucun exercice compatible dans cette notion pour le moment.").font(.subheadline).foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(18).modifier(SiteCard())
+                    }
                     ForEach(Array(exercises.enumerated()), id: \.offset) { index, exercise in
+                        let state = progress.records[exercise.source + "|" + exercise.identity]
                         NavigationLink { NativeExerciseView(record: exercise) } label: {
-                            HStack {
-                                Text("Exercice \(index + 1)")
-                                Spacer()
-                                if progress.records[exercise.source + "|" + exercise.identity]?.solved == true {
-                                    Label("Réussi", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(.green)
-                                } else if (progress.records[exercise.source + "|" + exercise.identity]?.attempts ?? 0) > 0 {
-                                    Text("Déjà essayé").font(.caption).foregroundStyle(.secondary)
+                            HStack(spacing: 13) {
+                                Text("\(index + 1)").font(.headline.bold()).foregroundStyle(SitePalette.violet)
+                                    .frame(width: 44, height: 44).background(SitePalette.violet.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("Exercice \(index + 1)").font(.headline).foregroundStyle(.primary)
+                                    Text(state?.solved == true ? "Réussi" : (state?.attempts ?? 0) > 0 ? "Déjà essayé" : "À découvrir")
+                                        .font(.caption).foregroundStyle(state?.solved == true ? Color.green : Color.secondary)
                                 }
-                            }
-                        }
+                                Spacer()
+                                Image(systemName: state?.solved == true ? "checkmark.circle.fill" : "arrow.right")
+                                    .foregroundStyle(state?.solved == true ? Color.green : SitePalette.indigo)
+                            }.padding(16).modifier(SiteCard())
+                        }.buttonStyle(.plain)
                     }
+                    if unsupported > 0 { Label("\(unsupported) autre(s) contenu(s) ne sont pas encore disponibles dans l’app.", systemImage: "info.circle").font(.footnote).foregroundStyle(.secondary) }
+                    Label("Progression enregistrée sur cet appareil, sans synchronisation avec le site.", systemImage: "iphone")
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
-                if unsupported > 0 { Text("\(unsupported) autre(s) exercice(s) ne sont pas encore disponibles en natif.").font(.footnote).foregroundStyle(.secondary) }
-            }
-        }
+            }.frame(maxWidth: 760).padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 32)
+        }.background(SiteBackground())
         .navigationTitle(topic).navigationBarTitleDisplayMode(.inline)
         .task { await load() }
     }
@@ -565,6 +782,20 @@ struct TopicExerciseView: View {
             courses = found.filter { supportedCourse($0.exercise) }
             unsupported = found.count - exercises.count - courses.count
         } catch { message = "Impossible de charger les exercices inclus dans l’application." }
+    }
+}
+
+struct ExercisePanel<Content: View>: View {
+    let title: String?
+    @ViewBuilder let content: Content
+    init(_ title: String? = nil, @ViewBuilder content: () -> Content) {
+        self.title = title; self.content = content()
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if let title { Text(title).font(.headline).foregroundStyle(SitePalette.indigo) }
+            content
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(20).modifier(SiteCard())
     }
 }
 
@@ -623,12 +854,18 @@ struct NativeExerciseView: View {
         }
     }
     var body: some View {
-        Form {
-            Section {
+        ScrollView {
+          VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                SiteBadge(title: "À TOI DE JOUER", icon: "pencil.and.outline")
+                Spacer()
+                Image(systemName: "sparkles").foregroundStyle(SitePalette.violet)
+            }
+            ExercisePanel {
                 if let image = courseImage(exercise.image) { Image(uiImage: image).resizable().scaledToFit().accessibilityLabel("Illustration de l’exercice") }
                 Text(exercise.enonce).font(.headline)
             }
-            Section("Ta réponse") {
+            ExercisePanel("Ta réponse") {
                 if kind == "ordre" {
                     Text("Appuie sur les étapes dans le bon ordre ; touche une étape choisie pour la retirer.").font(.footnote)
                     ForEach(shuffled, id: \.self) { choice in
@@ -682,28 +919,32 @@ struct NativeExerciseView: View {
                             .foregroundStyle(.primary)
                     }
                 }
-                Button("Vérifier") {
+                Button {
                     wasCorrect = isCorrect(); checked = true
                     progress.record(key: record.source + "|" + record.identity, correct: wasCorrect)
-                }.disabled(!canVerify)
+                } label: {
+                    Label("Vérifier ma réponse", systemImage: "checkmark.circle.fill")
+                        .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 13)
+                }.buttonStyle(.borderedProminent).tint(SitePalette.indigo).disabled(!canVerify)
             }
             if checked {
-                Section(wasCorrect ? "Bonne réponse" : "Ce n’est pas encore ça") {
+                ExercisePanel(wasCorrect ? "Bonne réponse !" : "Ce n’est pas encore ça") {
                     Text(correctionText)
                 }
             }
             if !exercise.aide.isEmpty {
-                Section { Button(hint ? "Masquer le coup de pouce" : "Coup de pouce") { hint.toggle() }; if hint { Text(exercise.aide) } }
+                ExercisePanel { Button { hint.toggle() } label: { Label(hint ? "Masquer le coup de pouce" : "Coup de pouce", systemImage: "lightbulb.fill").font(.headline) }; if hint { Text(exercise.aide) } }
             }
             if record.alternatives.count > 1 {
-                Section { Button("Refaire avec d’autres nombres") {
+                ExercisePanel { Button("Refaire avec d’autres nombres") {
                     let other = record.alternatives.filter { $0.enonce != exercise.enonce || $0.choix != exercise.choix || $0.reponse != exercise.reponse }
                     if let next = other.randomElement() { exercise = next }
                     selected = []; answers = [:]; completed = [:]; arranged = []; matches = [:]; number = ""; checked = false; hint = false
                     shuffled = exercise.choix.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.shuffled()
                 } }
             }
-        }.navigationTitle("Exercice").navigationBarTitleDisplayMode(.inline)
+          }.frame(maxWidth: 760).padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 32)
+        }.background(SiteBackground()).navigationTitle("Exercice").navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -750,8 +991,8 @@ struct SimpleCourseView: View {
                 }
             }
             .frame(maxWidth: 700, alignment: .leading)
-            .padding(20)
-        }.navigationTitle("Cours").navigationBarTitleDisplayMode(.inline)
+            .padding(20).modifier(SiteCard()).padding(16)
+        }.background(SiteBackground()).navigationTitle("Cours").navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -795,3 +1036,29 @@ struct ProgressSummaryView: View {
         }
     }
 }
+
+#if DEBUG
+// Only used by the automated simulator screenshots; absent from Release builds.
+struct DesignPreviewView: View {
+    let screen: String
+    @StateObject private var catalog = Catalog()
+    @StateObject private var progress = LocalProgress()
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let chapter = catalog.chapters.first(where: { $0.niveau == "6e" }) {
+                    switch screen {
+                    case "level":
+                        LevelView(level: Level.all[0], chapters: catalog.chapters.filter { $0.niveau == "6e" }, exerciseFiles: catalog.exerciseFiles)
+                    case "chapter":
+                        ChapterView(chapter: chapter, exerciseFiles: catalog.exerciseFiles)
+                    case "topic":
+                        TopicExerciseView(topic: chapter.sousParties[0].label, files: catalog.exerciseFiles.filter { $0.niveau == chapter.niveau && canonicalChapter($0.chapitre) == canonicalChapter(chapter.chapitre) })
+                    default: SiteHomeView(catalog: catalog)
+                    }
+                } else { ProgressView() }
+            }
+        }.environmentObject(progress).tint(SitePalette.indigo).task { await catalog.load() }
+    }
+}
+#endif
