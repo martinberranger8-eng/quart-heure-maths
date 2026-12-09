@@ -13,7 +13,22 @@ jobs:
       - name: Sélectionner le SDK iOS 26
         run: sudo xcode-select -s /Applications/Xcode_26.3.app && xcodebuild -version
       - name: Compilation iOS sans signature
-        run: xcodebuild -project QuartHeureMaths.xcodeproj -scheme QuartHeureMaths -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO build
+        run: xcodebuild -project QuartHeureMaths.xcodeproj -scheme QuartHeureMaths -configuration Release -derivedDataPath "$RUNNER_TEMP/ios-build" -sdk iphoneos CODE_SIGNING_ALLOWED=NO build
+      - name: Vérifier les fichiers embarqués
+        run: |
+          APP="$RUNNER_TEMP/ios-build/Build/Products/Release-iphoneos/QuartHeureMaths.app"
+          test -f "$APP/Content/site.json"
+          test -f "$APP/Content/exercices/6e-n1-nombres-entiers.json"
+          test -d "$APP/Content/variants"
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$APP" "$RUNNER_TEMP/ipa/Payload/"
+          cd "$RUNNER_TEMP/ipa"
+          zip -qry "$RUNNER_TEMP/QuartHeureMaths-test-non-signe.ipa" Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iOS-test-non-signe
+          path: ${{ runner.temp }}/QuartHeureMaths-test-non-signe.ipa
+          retention-days: 3
   android:
     runs-on: ubuntu-latest
     steps:
@@ -28,3 +43,14 @@ jobs:
       - name: Compilation Android debug (vérification seulement)
         working-directory: android
         run: gradle --no-daemon assembleDebug
+      - name: Vérifier les fichiers embarqués
+        run: |
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          unzip -l "$APK" | grep -q 'assets/site.json'
+          unzip -l "$APK" | grep -q 'assets/exercices/6e-n1-nombres-entiers.json'
+          unzip -l "$APK" | grep -q 'assets/variants/'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Android-test-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 3
