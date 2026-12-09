@@ -28,6 +28,7 @@ jobs:
           test -f "$APP/Content/site.json"
           test -f "$APP/Content/exercices/6e-n1-nombres-entiers.json"
           test -d "$APP/Content/variants"
+          python3 -c 'import plistlib,sys; assert "UILaunchScreen" in plistlib.load(open(sys.argv[1], "rb"))' "$APP/Info.plist"
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
           cp -R "$APP" "$RUNNER_TEMP/ipa/Payload/"
           cd "$RUNNER_TEMP/ipa"

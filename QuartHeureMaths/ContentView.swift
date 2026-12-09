@@ -159,6 +159,7 @@ struct ContentView: View {
                 }
             }
             .navigationTitle("Quart d’Heure Maths")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button { showingProgress = true } label: { Image(systemName: "chart.bar.fill") }
@@ -168,6 +169,7 @@ struct ContentView: View {
             .navigationDestination(for: Level.self) { level in LevelView(level: level, chapters: catalog.chapters.filter { $0.niveau == level.id }, exerciseFiles: catalog.exerciseFiles) }
         }
         .tint(.orange)
+        .preferredColorScheme(.dark)
         .environmentObject(progress)
         .sheet(isPresented: $showingProgress) { ProgressSummaryView().environmentObject(progress) }
         .task { await catalog.load() }
