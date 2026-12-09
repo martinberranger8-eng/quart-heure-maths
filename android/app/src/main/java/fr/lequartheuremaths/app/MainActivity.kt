@@ -216,6 +216,7 @@ class MainActivity : ComponentActivity() {
     var chapter by remember { mutableStateOf<Chapter?>(null) }
     var video by remember { mutableStateOf<String?>(null) }
     var search by remember(level) { mutableStateOf("") }
+    var globalSearch by remember { mutableStateOf("") }
     fun back() { when { showSettings -> showSettings = false; showProgress -> showProgress = false; video != null -> video = null; exercise != null -> exercise = null; course != null -> course = null; topic != null -> topic = null; chapter != null -> chapter = null; level != null -> level = null } }
     BackHandler(enabled = level != null || showProgress || showSettings) { back() }
     LaunchedEffect(retry) {
@@ -318,6 +319,28 @@ class MainActivity : ComponentActivity() {
             }
             else -> LazyColumn(contentPadding = padding) {
                 item {
+                    OutlinedTextField(value = globalSearch, onValueChange = { globalSearch = it },
+                        label = { Text("Rechercher une notion, un chapitre") }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), shape = RoundedCornerShape(16.dp))
+                }
+                if (globalSearch.isNotBlank()) {
+                    val q = canonical(globalSearch.trim())
+                    val results = if (q.isEmpty()) emptyList() else chapters.filter { c ->
+                        canonical(c.title).contains(q) || canonical(c.section).contains(q) || c.topics.any { canonical(it.title).contains(q) }
+                    }
+                    if (results.isEmpty()) item { Text("Aucun chapitre ou notion trouvé.", modifier = Modifier.padding(20.dp)) }
+                    items(results) { found ->
+                        TextButton(onClick = { level = levels.firstOrNull { it.id == found.level }; chapter = found }) {
+                            Column(Modifier.fillMaxWidth()) {
+                                Text(found.title, style = MaterialTheme.typography.titleMedium)
+                                Text("${found.level} · ${found.section}", style = MaterialTheme.typography.bodySmall)
+                                found.topics.firstOrNull { canonical(it.title).contains(q) }?.let { Text(it.title, style = MaterialTheme.typography.bodySmall) }
+                            }
+                        }
+                        HorizontalDivider()
+                    }
+                } else {
+                item {
                     val heroColors = if (dark) listOf(Color(0xFF32244D), Color(0xFF264350)) else listOf(Color(0xFFEDE6FB), Color(0xFFE3F3FA))
                     Card(modifier = Modifier.fillMaxWidth().padding(16.dp), shape = RoundedCornerShape(24.dp)) {
                         Column(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.linearGradient(heroColors)).padding(22.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
@@ -353,6 +376,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 item { Text("Cours et exercices disponibles progressivement dans cette version. La progression reste sur cet appareil.", modifier = Modifier.padding(20.dp), style = MaterialTheme.typography.bodySmall) }
+                }
             }
         }
     }

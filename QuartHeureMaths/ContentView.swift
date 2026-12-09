@@ -100,6 +100,7 @@ struct ContentView: View {
     @StateObject private var progress = LocalProgress()
     @State private var showingProgress = false
     @State private var showingSettings = false
+    @State private var globalSearch = ""
     @AppStorage("appearance.theme") private var theme = "automatic"
     private var selectedScheme: ColorScheme? {
         switch theme { case "light": return .light; case "dark": return .dark; default: return nil }
@@ -115,11 +116,16 @@ struct ContentView: View {
                         Button("Réessayer") { Task { await catalog.load() } }.buttonStyle(.borderedProminent)
                     }.padding()
                 } else {
-                    SiteHomeView(catalog: catalog)
+                    if globalSearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        SiteHomeView(catalog: catalog)
+                    } else {
+                        SiteSearchView(catalog: catalog, query: globalSearch)
+                    }
                 }
             }
             .navigationTitle("Quart d’Heure Maths")
             .navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $globalSearch, prompt: "Rechercher une notion, un chapitre")
             .toolbar {
                 ToolbarItemGroup(placement: .navigationBarTrailing) {
                     Button { showingProgress = true } label: { Image(systemName: "chart.bar.fill") }
@@ -200,6 +206,36 @@ struct SiteHomeView: View {
                 }
             }
         }
+    }
+}
+
+struct SiteSearchView: View {
+    @ObservedObject var catalog: Catalog
+    let query: String
+    private var results: [Chapter] {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return catalog.chapters.filter { chapter in
+            chapter.chapitre.localizedStandardContains(q) || chapter.section.localizedStandardContains(q) || chapter.sousParties.contains { $0.label.localizedStandardContains(q) }
+        }
+    }
+    var body: some View {
+        List {
+            if results.isEmpty { Text("Aucun chapitre ou notion trouvé.").foregroundStyle(.secondary) }
+            ForEach(results) { chapter in
+                NavigationLink {
+                    ChapterView(chapter: chapter, exerciseFiles: catalog.exerciseFiles)
+                } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(chapter.chapitre).font(.headline)
+                        Text("\(chapter.niveau) · \(chapter.section)").font(.caption).foregroundStyle(.secondary)
+                        if let topic = chapter.sousParties.first(where: { $0.label.localizedStandardContains(query.trimmingCharacters(in: .whitespacesAndNewlines)) }) {
+                            Text(topic.label).font(.subheadline).foregroundStyle(SitePalette.indigo)
+                        }
+                    }
+                }
+            }
+        }
+        .accessibilityLabel("Résultats de recherche")
     }
 }
 
