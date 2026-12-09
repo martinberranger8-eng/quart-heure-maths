@@ -8,7 +8,9 @@ struct ExerciseFile: Decodable {
     let fichier: String
     let niveau: String
     let chapitre: String
+    let sousParties: [ExerciseTopic]
 }
+struct ExerciseTopic: Decodable { let label: String }
 struct ExerciseDocument: Decodable { let exercices: [Exercise] }
 struct ExerciseRecord { let exercise: Exercise; let source: String; let identity: String; let alternatives: [Exercise] }
 struct ExerciseVariant: Decodable { let enonce, reponse, choix, aide, correction: String }
@@ -52,7 +54,14 @@ struct Topic: Decodable, Identifiable {
             guard let url = Bundle.main.url(forResource: "site", withExtension: "json", subdirectory: "Content") else { throw URLError(.fileDoesNotExist) }
             let data = try Data(contentsOf: url)
             let site = try JSONDecoder().decode(SiteData.self, from: data)
-            chapters = site.videos.chapitres
+            var allChapters = site.videos.chapitres
+            for file in site.exercices {
+                if !allChapters.contains(where: { $0.niveau == file.niveau && canonicalChapter($0.chapitre) == canonicalChapter(file.chapitre) }) {
+                    allChapters.append(Chapter(niveau: file.niveau, section: "Exercices complémentaires", chapitre: file.chapitre,
+                        sousParties: file.sousParties.map { Topic(label: $0.label, videos: []) }))
+                }
+            }
+            chapters = allChapters
             exerciseFiles = site.exercices
             error = nil
         } catch {

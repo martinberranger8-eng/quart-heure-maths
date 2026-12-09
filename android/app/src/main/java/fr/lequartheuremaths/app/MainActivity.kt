@@ -60,7 +60,17 @@ private suspend fun fetchChapters(context: Context): CatalogData = withContext(D
         val files = (0 until source.length()).map { i -> source.getJSONObject(i).let { f ->
             ExerciseFile(f.getString("fichier"), f.getString("niveau"), f.getString("chapitre"))
         } }
-        CatalogData(chapters, files)
+        val extra = (0 until source.length()).mapNotNull { i ->
+            val f = source.getJSONObject(i)
+            val level = f.getString("niveau"); val title = f.getString("chapitre")
+            if (chapters.any { it.level == level && canonical(it.title) == canonical(title) }) null
+            else {
+                val parts = f.optJSONArray("sousParties")
+                val topics = if (parts == null) emptyList() else (0 until parts.length()).map { j -> Topic(parts.getJSONObject(j).getString("label"), emptyList()) }
+                Chapter(level, "Exercices complémentaires", title, topics)
+            }
+        }.distinctBy { it.level to canonical(it.title) }
+        CatalogData(chapters + extra, files)
 }
 
 private fun canonical(value: String): String = Normalizer.normalize(value.lowercase(), Normalizer.Form.NFD)
