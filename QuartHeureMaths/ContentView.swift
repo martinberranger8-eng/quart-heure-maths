@@ -337,6 +337,7 @@ func supportedExercise(_ e: Exercise) -> Bool {
 }
 
 struct TopicExerciseView: View {
+    @EnvironmentObject private var progress: LocalProgress
     let topic: String
     let files: [ExerciseFile]
     @State private var exercises: [ExerciseRecord] = []
@@ -362,7 +363,17 @@ struct TopicExerciseView: View {
                 Section("Exercices disponibles") {
                     if exercises.isEmpty { Text("Aucun exercice compatible dans cette notion pour le moment.") }
                     ForEach(Array(exercises.enumerated()), id: \.offset) { index, exercise in
-                        NavigationLink("Exercice \(index + 1)") { NativeExerciseView(record: exercise) }
+                        NavigationLink { NativeExerciseView(record: exercise) } label: {
+                            HStack {
+                                Text("Exercice \(index + 1)")
+                                Spacer()
+                                if progress.records[exercise.source + "|" + exercise.identity]?.solved == true {
+                                    Label("Réussi", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(.green)
+                                } else if (progress.records[exercise.source + "|" + exercise.identity]?.attempts ?? 0) > 0 {
+                                    Text("Déjà essayé").font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
                     }
                 }
                 if unsupported > 0 { Text("\(unsupported) autre(s) exercice(s) ne sont pas encore disponibles en natif.").font(.footnote).foregroundStyle(.secondary) }

@@ -257,7 +257,11 @@ class MainActivity : ComponentActivity() {
                     }
                     if (exercises.isEmpty()) item { Text("Aucun exercice compatible dans cette notion pour le moment.", modifier = Modifier.padding(16.dp)) }
                     items(exercises.size) { index ->
-                        TextButton(onClick = { exercise = exercises[index] }, modifier = Modifier.fillMaxWidth()) { Text("Exercice ${index + 1} →") }
+                        TextButton(onClick = { exercise = exercises[index] }, modifier = Modifier.fillMaxWidth()) {
+                            val item = exercises[index]
+                            val state = progress.state(item.source + "|" + item.identity.ifEmpty { exerciseKey(item) })
+                            Text("Exercice ${index + 1}" + when { state.second -> "  ✓ Réussi"; state.first > 0 -> "  · Déjà essayé"; else -> "  →" })
+                        }
                     }
                     if (missingCount > 0) item { Text("$missingCount autre(s) exercice(s) ne sont pas encore disponibles en natif.", modifier = Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall) }
                 }
@@ -482,5 +486,9 @@ private class LocalProgress(context: Context) {
     }
     val solvedCount: Int get() { val ignored = revision; val all = data(); return all.keys().asSequence().count { all.optJSONObject(it)?.optBoolean("solved", false) == true } }
     val attemptCount: Int get() { val ignored = revision; val all = data(); return all.keys().asSequence().sumOf { all.optJSONObject(it)?.optInt("attempts", 0) ?: 0 } }
+    fun state(key: String): Pair<Int, Boolean> {
+        val ignored = revision; val item = data().optJSONObject(key)
+        return Pair(item?.optInt("attempts", 0) ?: 0, item?.optBoolean("solved", false) ?: false)
+    }
     fun reset() { preferences.edit().remove("records").apply(); revision++ }
 }
