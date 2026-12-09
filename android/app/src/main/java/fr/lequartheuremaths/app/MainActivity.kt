@@ -1,6 +1,7 @@
 package fr.lequartheuremaths.app
 
 import android.os.Bundle
+import android.graphics.BitmapFactory
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -8,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
@@ -19,6 +21,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -206,7 +210,7 @@ class MainActivity : ComponentActivity() {
             try {
                 val matched = files.filter { it.level == c.level && canonical(it.chapter) == canonical(c.title) }
                 val all = fetchExercises(context, matched, t.title)
-                exercises = all.filter(::isSupportedExercise); courses = all.filter(::isSimpleCourse); missingCount = all.size - exercises.size - courses.size
+                exercises = all.filter(::isSupportedExercise); courses = all.filter { isSimpleCourse(context, it) }; missingCount = all.size - exercises.size - courses.size
             } catch (_: Exception) { exercisesError = true }
             exercisesLoading = false
         }
@@ -237,9 +241,7 @@ class MainActivity : ComponentActivity() {
                 Text("Impossible de charger les chapitres inclus dans l’application.")
                 Button(onClick = { retry++ }) { Text("Réessayer") }
             }
-            course != null -> LazyColumn(contentPadding = padding) {
-                item { Text(readableCourse(course!!.prompt), modifier = Modifier.padding(20.dp), style = MaterialTheme.typography.bodyLarge) }
-            }
+            course != null -> CourseContent(course!!, Modifier.padding(padding))
             exercise != null -> NativeExercise(exercise!!, progress, Modifier.padding(padding))
             topic != null -> LazyColumn(contentPadding = padding) {
                 item { Text("Les résultats sont enregistrés sur cet appareil uniquement ; ils ne sont pas synchronisés avec le site.", modifier = Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall) }
@@ -437,8 +439,29 @@ private fun exerciseKey(e: Exercise): String {
     for (c in text) hash = ((hash xor c.code.toLong()) * 0x01000193L) and 0xffffffffL
     return "%08x".format(hash)
 }
-private fun isSimpleCourse(e: Exercise): Boolean = e.type.equals("cours", true) && e.variables.isEmpty() &&
-    e.image.isEmpty() && e.figure.isEmpty() && listOf("{", "\$", "<", "[image]", "[arbre]").none { e.prompt.contains(it) }
+private fun isSimpleCourse(context: Context, e: Exercise): Boolean {
+    if (!e.type.equals("cours", true) || e.variables.isNotEmpty() || e.figure.isNotEmpty()) return false
+    if (e.image.isEmpty() && "[image]" in e.prompt) return false
+    if (e.image.isNotEmpty()) {
+        if (!e.image.matches(Regex("[A-Za-z0-9_.-]+\\.png"))) return false
+        if (runCatching { context.assets.open("images/${e.image}").use { } }.isFailure) return false
+    }
+    return listOf("{", "\$", "<", "[arbre]").none { e.prompt.contains(it) }
+}
+@Composable private fun CourseContent(exercise: Exercise, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val image = remember(exercise.image) {
+        if (exercise.image.isEmpty()) null else runCatching { context.assets.open("images/${exercise.image}").use { BitmapFactory.decodeStream(it)?.asImageBitmap() } }.getOrNull()
+    }
+    val chunks = exercise.prompt.split("[image]")
+    LazyColumn(modifier = modifier, contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (chunks.size == 1 && image != null) item { Image(image, "Illustration du cours", modifier = Modifier.fillMaxWidth().heightIn(max = 350.dp), contentScale = ContentScale.Fit) }
+        chunks.forEachIndexed { index, chunk ->
+            if (index > 0 && image != null) item { Image(image, "Illustration du cours", modifier = Modifier.fillMaxWidth().heightIn(max = 350.dp), contentScale = ContentScale.Fit) }
+            item { Text(readableCourse(chunk), style = MaterialTheme.typography.bodyLarge) }
+        }
+    }
+}
 private fun readableCourse(text: String): String = text.replace("[retenir]", "\nÀ retenir\n")
     .replace("[/retenir]", "\n").replace("[exemple]", "\nExemple\n").replace("[/exemple]", "\n")
     .replace("**", "").replace(Regex("(?m)^#{1,3}\\s*"), "")

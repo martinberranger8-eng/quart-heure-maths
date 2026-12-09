@@ -1,5 +1,6 @@
 import SwiftUI
 import WebKit
+import UIKit
 
 // Catalog comes from the same publicly published data as the website.
 struct SiteData: Decodable { let videos: Videos; let exercices: [ExerciseFile] }
@@ -533,9 +534,16 @@ func exerciseKey(_ exercise: Exercise) -> String {
     return String(format: "%08x", hash)
 }
 
+func courseImage(_ name: String) -> UIImage? {
+    guard name.range(of: "^[A-Za-z0-9_.-]+\\.png$", options: .regularExpression) != nil,
+          let url = Bundle.main.url(forResource: name, withExtension: nil, subdirectory: "Content/images") else { return nil }
+    return UIImage(contentsOfFile: url.path)
+}
 func supportedCourse(_ e: Exercise) -> Bool {
-    guard e.type.lowercased() == "cours", e.variables.isEmpty, e.image.isEmpty, e.figure.isEmpty else { return false }
-    return !e.enonce.contains("{") && !e.enonce.contains("$") && !e.enonce.contains("<") && !e.enonce.contains("[image]") && !e.enonce.contains("[arbre]")
+    guard e.type.lowercased() == "cours", e.variables.isEmpty, e.figure.isEmpty else { return false }
+    if !e.image.isEmpty && courseImage(e.image) == nil { return false }
+    if e.image.isEmpty && e.enonce.contains("[image]") { return false }
+    return !e.enonce.contains("{") && !e.enonce.contains("$") && !e.enonce.contains("<") && !e.enonce.contains("[arbre]")
 }
 func readableCourse(_ text: String) -> String {
     text.replacingOccurrences(of: "[retenir]", with: "\nÀ retenir\n")
@@ -548,11 +556,18 @@ func readableCourse(_ text: String) -> String {
 struct SimpleCourseView: View {
     let exercise: Exercise
     var body: some View {
+        let chunks = exercise.enonce.components(separatedBy: "[image]")
+        let image = courseImage(exercise.image)
         ScrollView {
-            Text(readableCourse(exercise.enonce))
-                .frame(maxWidth: 700, alignment: .leading)
-                .padding(20)
-                .textSelection(.enabled)
+            VStack(alignment: .leading, spacing: 12) {
+                if chunks.count == 1, let image { Image(uiImage: image).resizable().scaledToFit().accessibilityLabel("Illustration du cours") }
+                ForEach(Array(chunks.enumerated()), id: \.offset) { index, chunk in
+                    if index > 0, let image { Image(uiImage: image).resizable().scaledToFit().accessibilityLabel("Illustration du cours") }
+                    Text(readableCourse(chunk)).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
+                }
+            }
+            .frame(maxWidth: 700, alignment: .leading)
+            .padding(20)
         }.navigationTitle("Cours").navigationBarTitleDisplayMode(.inline)
     }
 }
