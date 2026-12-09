@@ -316,11 +316,16 @@ func supportedExercise(_ e: Exercise) -> Bool {
     guard e.variables.isEmpty, e.image.isEmpty, e.figure.isEmpty else { return false }
     let fields = [e.enonce, e.reponse, e.choix, e.aide, e.correction]
     guard !fields.contains(where: { $0.contains("{") || $0.contains("<") || $0.contains("$") || $0.contains("\\") }) else { return false }
-    if e.type.lowercased() == "completer" { return completionPieces(e.choix) != nil }
-    guard !fields.contains(where: { $0.contains("[") }) else { return false }
+    let kind = e.type.lowercased()
+    if kind == "completer" { return completionPieces(e.choix) != nil }
+    if kind != "ordre" && kind != "associer" && fields.contains(where: { $0.contains("[") }) { return false }
     let choices = e.choix.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
     let answers = e.reponse.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-    switch e.type.lowercased() {
+    switch kind {
+    case "ordre": return choices.count >= 2 && Set(choices).count == choices.count && choices.allSatisfy { !$0.hasPrefix("~") }
+    case "associer":
+        let pairs = choices.map { $0.replacingOccurrences(of: "→", with: "->").components(separatedBy: "->").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) } }
+        return pairs.count >= 2 && pairs.allSatisfy { $0.count == 2 && !$0[0].isEmpty && !$0[1].isEmpty } && Set(pairs.map { $0[0] }).count == pairs.count && Set(pairs.map { $0[1] }).count == pairs.count
     case "qcm": return choices.count >= 2 && Set(choices).count == choices.count && choices.filter { $0 == e.reponse.trimmingCharacters(in: .whitespacesAndNewlines) }.count == 1
     case "qcm-multiple": return choices.count >= 2 && Set(choices).count == choices.count && !answers.isEmpty && Set(answers).count == answers.count && answers.allSatisfy { choices.contains($0) }
     case "vrai-faux": return !choices.isEmpty && choices.count == answers.count && answers.allSatisfy { ["V", "F"].contains(String($0.uppercased().prefix(1))) }
@@ -396,7 +401,14 @@ struct NativeExerciseView: View {
     let record: ExerciseRecord
     @EnvironmentObject private var progress: LocalProgress
     @State private var exercise: Exercise
-    init(record: ExerciseRecord) { self.record = record; _exercise = State(initialValue: record.exercise) }
+    init(record: ExerciseRecord) {
+        self.record = record
+        _exercise = State(initialValue: record.exercise)
+        _shuffled = State(initialValue: record.exercise.choix.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.shuffled())
+    }
+    @State private var shuffled: [String]
+    @State private var arranged: [String] = []
+    @State private var matches: [Int: String] = [:]
     @State private var selected: Set<String> = []
     @State private var answers: [Int: Bool] = [:]
     @State private var number = ""
@@ -407,9 +419,12 @@ struct NativeExerciseView: View {
     private var kind: String { exercise.type.lowercased() }
     private var choices: [String] { exercise.choix.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty } }
     private var expected: [String] { exercise.reponse.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty } }
+    private var pairs: [[String]] { choices.map { $0.replacingOccurrences(of: "→", with: "->").components(separatedBy: "->").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) } } }
     private var completionFields: [CompletionField] { (completionPieces(exercise.choix) ?? []).compactMap(\.field) }
     private var canVerify: Bool {
         switch kind {
+        case "ordre": return arranged.count == choices.count
+        case "associer": return matches.count == pairs.count && pairs.indices.allSatisfy { !(matches[$0] ?? "").isEmpty }
         case "completer": return !completionFields.isEmpty && completionFields.allSatisfy { !(completed[$0.index] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         case "nombre": return plainNumber(number) != nil
         case "vrai-faux": return answers.count == choices.count
@@ -418,6 +433,8 @@ struct NativeExerciseView: View {
     }
     private func isCorrect() -> Bool {
         switch kind {
+        case "ordre": return arranged == choices
+        case "associer": return pairs.indices.allSatisfy { matches[$0] == pairs[$0][1] }
         case "completer": return completionFields.allSatisfy { completionEqual(completed[$0.index] ?? "", $0.answer) }
         case "nombre": guard let a = plainNumber(number), let b = plainNumber(exercise.reponse) else { return false }; return abs(a - b) <= (plainNumber(exercise.tolerance) ?? 0) + 1e-9
         case "vrai-faux": return choices.indices.allSatisfy { answers[$0] == expected[$0].uppercased().hasPrefix("V") }
@@ -428,7 +445,25 @@ struct NativeExerciseView: View {
         Form {
             Section { Text(exercise.enonce).font(.headline) }
             Section("Ta réponse") {
-                if kind == "completer" {
+                if kind == "ordre" {
+                    Text("Appuie sur les étapes dans le bon ordre ; touche une étape choisie pour la retirer.").font(.footnote)
+                    ForEach(shuffled, id: \.self) { choice in
+                        Button {
+                            checked = false
+                            if let index = arranged.firstIndex(of: choice) { arranged.remove(at: index) } else { arranged.append(choice) }
+                        } label: { HStack { Text(arranged.firstIndex(of: choice).map { "\($0 + 1)." } ?? "○"); Text(choice) } }.foregroundStyle(.primary)
+                    }
+                } else if kind == "associer" {
+                    ForEach(Array(pairs.enumerated()), id: \.offset) { index, pair in
+                        VStack(alignment: .leading) {
+                            Text(pair[0])
+                            Picker("Associer", selection: Binding(get: { matches[index] ?? "" }, set: { matches[index] = $0; checked = false })) {
+                                Text("Choisir…").tag("")
+                                ForEach(pairs.map { $0[1] }.sorted(), id: \.self) { choice in Text(choice).tag(choice) }
+                            }
+                        }
+                    }
+                } else if kind == "completer" {
                     ForEach(Array((completionPieces(exercise.choix) ?? []).enumerated()), id: \.offset) { _, piece in
                         if let field = piece.field {
                             if field.choices.isEmpty {
@@ -480,7 +515,8 @@ struct NativeExerciseView: View {
                 Section { Button("Refaire avec d’autres nombres") {
                     let other = record.alternatives.filter { $0.enonce != exercise.enonce || $0.choix != exercise.choix || $0.reponse != exercise.reponse }
                     if let next = other.randomElement() { exercise = next }
-                    selected = []; answers = [:]; completed = [:]; number = ""; checked = false; hint = false
+                    selected = []; answers = [:]; completed = [:]; arranged = []; matches = [:]; number = ""; checked = false; hint = false
+                    shuffled = exercise.choix.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.shuffled()
                 } }
             }
         }.navigationTitle("Exercice").navigationBarTitleDisplayMode(.inline)

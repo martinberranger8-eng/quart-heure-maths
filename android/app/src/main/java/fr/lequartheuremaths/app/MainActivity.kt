@@ -127,10 +127,15 @@ private fun isSupportedExercise(e: Exercise): Boolean {
     val fields = listOf(e.prompt, e.answer, e.choices, e.hint, e.correction)
     if (fields.any { f -> listOf("{", "<", "\$", "\\").any { f.contains(it) } }) return false
     if (e.type.equals("completer", true)) return completionPieces(e.choices) != null
-    if (fields.any { "[" in it }) return false
+    if (!e.type.equals("ordre", true) && !e.type.equals("associer", true) && fields.any { "[" in it }) return false
     val choices = e.choices.split("|").map { it.trim() }.filter { it.isNotEmpty() }
     val answers = e.answer.split("|").map { it.trim() }.filter { it.isNotEmpty() }
     return when (e.type.lowercase(Locale.ROOT)) {
+        "ordre" -> choices.size >= 2 && choices.toSet().size == choices.size && choices.none { it.startsWith("~") }
+        "associer" -> {
+            val pairs = choices.map { it.replace("→", "->").split("->").map(String::trim) }
+            pairs.size >= 2 && pairs.all { it.size == 2 && it.all(String::isNotEmpty) } && pairs.map { it[0] }.toSet().size == pairs.size && pairs.map { it[1] }.toSet().size == pairs.size
+        }
         "qcm" -> choices.size >= 2 && choices.toSet().size == choices.size && choices.count { it == e.answer.trim() } == 1
         "qcm-multiple" -> choices.size >= 2 && choices.toSet().size == choices.size && answers.isNotEmpty() && answers.toSet().size == answers.size && answers.all { it in choices }
         "vrai-faux" -> choices.isNotEmpty() && choices.size == answers.size && answers.all { it.uppercase(Locale.ROOT).firstOrNull() in listOf('V', 'F') }
@@ -329,6 +334,9 @@ class MainActivity : ComponentActivity() {
 @Composable private fun NativeExercise(exercise: Exercise, progress: LocalProgress, modifier: Modifier = Modifier) {
     var current by remember(exercise) { mutableStateOf(exercise) }
     val kind = current.type.lowercase(Locale.ROOT)
+    var shuffled by remember(exercise) { mutableStateOf(current.choices.split("|").map(String::trim).filter(String::isNotEmpty).shuffled()) }
+    val arranged = remember(exercise) { mutableStateListOf<String>() }
+    val matches = remember(exercise) { mutableStateMapOf<Int, String>() }
     var selected by remember(exercise) { mutableStateOf(setOf<String>()) }
     val answers = remember(exercise) { mutableStateMapOf<Int, Boolean>() }
     var number by remember(exercise) { mutableStateOf("") }
@@ -338,11 +346,29 @@ class MainActivity : ComponentActivity() {
     var hint by remember(exercise) { mutableStateOf(false) }
     val choices = current.choices.split("|").map { it.trim() }.filter { it.isNotEmpty() }
     val expected = current.answer.split("|").map { it.trim() }.filter { it.isNotEmpty() }
+    val pairs = choices.map { it.replace("→", "->").split("->").map(String::trim) }
     val completionFields = completionPieces(current.choices)?.mapNotNull { it.field } ?: emptyList()
-    val canVerify = when (kind) { "completer" -> completionFields.isNotEmpty() && completionFields.all { !completed[it.index].isNullOrBlank() }; "nombre" -> plainNumber(number) != null; "vrai-faux" -> answers.size == choices.size; else -> selected.isNotEmpty() }
+    val canVerify = when (kind) { "ordre" -> arranged.size == choices.size; "associer" -> matches.size == pairs.size && pairs.indices.all { !matches[it].isNullOrEmpty() }; "completer" -> completionFields.isNotEmpty() && completionFields.all { !completed[it.index].isNullOrBlank() }; "nombre" -> plainNumber(number) != null; "vrai-faux" -> answers.size == choices.size; else -> selected.isNotEmpty() }
     LazyColumn(modifier = modifier, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { Text(current.prompt, style = MaterialTheme.typography.titleMedium) }
         when (kind) {
+            "ordre" -> {
+                item { Text("Appuie sur les étapes dans le bon ordre ; touche une étape choisie pour la retirer.", style = MaterialTheme.typography.bodySmall) }
+                items(shuffled) { choice ->
+                    TextButton(onClick = { checked = false; if (choice in arranged) arranged.remove(choice) else arranged.add(choice) }) {
+                        Text((arranged.indexOf(choice).takeIf { it >= 0 }?.let { "${it + 1}. " } ?: "○ ") + choice)
+                    }
+                }
+            }
+            "associer" -> items(pairs.size) { index ->
+                Column {
+                    Text(pairs[index][0], style = MaterialTheme.typography.titleSmall)
+                    pairs.map { it[1] }.sorted().forEach { choice -> Row {
+                        RadioButton(selected = matches[index] == choice, onClick = { matches[index] = choice; checked = false })
+                        TextButton(onClick = { matches[index] = choice; checked = false }) { Text(choice) }
+                    } }
+                }
+            }
             "completer" -> items(completionPieces(current.choices) ?: emptyList()) { piece ->
                 val field = piece.field
                 if (field == null) Text(piece.text)
@@ -375,6 +401,8 @@ class MainActivity : ComponentActivity() {
         }
         item { Button(enabled = canVerify, onClick = {
             wasCorrect = when (kind) {
+                "ordre" -> arranged.toList() == choices
+                "associer" -> pairs.indices.all { matches[it] == pairs[it][1] }
                 "completer" -> completionFields.all { completionEqual(completed[it.index] ?: "", it.answer) }
                 "nombre" -> kotlin.math.abs((plainNumber(number) ?: Double.NaN) - (plainNumber(current.answer) ?: Double.NaN)) <= (plainNumber(current.tolerance) ?: 0.0) + 1e-9
                 "vrai-faux" -> choices.indices.all { answers[it] == expected[it].uppercase(Locale.ROOT).startsWith("V") }
@@ -394,7 +422,8 @@ class MainActivity : ComponentActivity() {
             TextButton(onClick = {
                 val other = exercise.alternatives.filter { it.prompt != current.prompt || it.choices != current.choices || it.answer != current.answer }
                 other.randomOrNull()?.let { v -> current = current.copy(prompt = v.prompt, answer = v.answer, choices = v.choices, correction = v.correction, hint = v.hint) }
-                selected = emptySet(); answers.clear(); completed.clear(); number = ""; checked = false; hint = false
+                selected = emptySet(); answers.clear(); completed.clear(); arranged.clear(); matches.clear(); number = ""; checked = false; hint = false
+                shuffled = current.choices.split("|").map(String::trim).filter(String::isNotEmpty).shuffled()
             }) { Text("Refaire avec d’autres nombres") }
         }
     }

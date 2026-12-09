@@ -16,7 +16,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent / 'Content'
 OUT = ROOT / 'variants'
 OUT.mkdir(exist_ok=True)
 FIELDS = ('enonce', 'reponse', 'choix', 'aide', 'correction')
-TYPES = {'qcm', 'qcm-multiple', 'vrai-faux', 'nombre', 'completer'}
+TYPES = {'qcm', 'qcm-multiple', 'vrai-faux', 'nombre', 'completer', 'ordre', 'associer'}
 class Unsupported(Exception): pass
 
 def calc(expr, env):
@@ -82,6 +82,10 @@ def valid(e):
     if kind=='qcm':return len(opts)>=2 and len(opts)==len(set(opts)) and opts.count(e['reponse'].strip())==1
     if kind=='qcm-multiple':return len(opts)>=2 and len(opts)==len(set(opts)) and bool(ans) and len(ans)==len(set(ans)) and all(a in opts for a in ans)
     if kind=='vrai-faux':return bool(opts) and len(opts)==len(ans) and all(a.upper()[0] in 'VF' for a in ans)
+    if kind=='ordre': return len(opts)>=2 and len(opts)==len(set(opts)) and all(not x.startswith('~') for x in opts)
+    if kind=='associer':
+        pairs=[re.split(r'->|→', x, maxsplit=1) for x in opts]
+        return len(pairs)>=2 and all(len(x)==2 and all(y.strip() for y in x) for x in pairs) and len({x[0].strip() for x in pairs})==len(pairs) and len({x[1].strip() for x in pairs})==len(pairs)
     if kind=='completer':
         body=e['choix']
         if '|' in body or not re.search(r'\[[^\[\]]+\]',body): return False
@@ -105,7 +109,7 @@ def variants(e):
     for _ in range(32):
         try:
             env=vars_for(e['variables'],rng)
-            out={k:render(e[k],env, allow_brackets=e['type'].lower()=='completer') for k in FIELDS}
+            out={k:render(e[k],env, allow_brackets=e['type'].lower() in {'completer','ordre','associer'}) for k in FIELDS}
             item=dict(e,**out); item['variables']=''
             if not valid(item): continue
             signature=json.dumps(out,sort_keys=True,ensure_ascii=False)
