@@ -10,12 +10,16 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -23,6 +27,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.Dispatchers
@@ -173,17 +180,24 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            val colors = darkColorScheme(primary = Color(0xFFFFB77A))
-            MaterialTheme(colorScheme = colors) { MathApp() }
+            val preferences = remember { getSharedPreferences("appearance", Context.MODE_PRIVATE) }
+            var theme by remember { mutableStateOf(preferences.getString("theme", "automatic") ?: "automatic") }
+            val dark = when (theme) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
+            val colors = if (dark) darkColorScheme(primary = Color(0xFFA5B4FC), onPrimary = Color(0xFF1E1B4B), secondary = Color(0xFFF6B042), background = Color(0xFF12122A), surface = Color(0xFF1C1E3A), surfaceContainer = Color(0xFF1C1E3A))
+                else lightColorScheme(primary = Color(0xFF4338CA), onPrimary = Color.White, secondary = Color(0xFFAD6500), background = Color(0xFFEDE9FE), surface = Color.White, surfaceContainer = Color.White)
+            MaterialTheme(colorScheme = colors) {
+                MathApp(theme, dark) { value -> theme = value; preferences.edit().putString("theme", value).apply() }
+            }
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable private fun MathApp() {
+@Composable private fun MathApp(theme: String, dark: Boolean, onThemeChange: (String) -> Unit) {
     val context = LocalContext.current
     val progress = remember { LocalProgress(context) }
     var showProgress by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
     var confirmReset by remember { mutableStateOf(false) }
     var chapters by remember { mutableStateOf<List<Chapter>>(emptyList()) }
     var files by remember { mutableStateOf<List<ExerciseFile>>(emptyList()) }
@@ -202,8 +216,8 @@ class MainActivity : ComponentActivity() {
     var chapter by remember { mutableStateOf<Chapter?>(null) }
     var video by remember { mutableStateOf<String?>(null) }
     var search by remember(level) { mutableStateOf("") }
-    fun back() { when { showProgress -> showProgress = false; video != null -> video = null; exercise != null -> exercise = null; course != null -> course = null; topic != null -> topic = null; chapter != null -> chapter = null; level != null -> level = null } }
-    BackHandler(enabled = level != null || showProgress) { back() }
+    fun back() { when { showSettings -> showSettings = false; showProgress -> showProgress = false; video != null -> video = null; exercise != null -> exercise = null; course != null -> course = null; topic != null -> topic = null; chapter != null -> chapter = null; level != null -> level = null } }
+    BackHandler(enabled = level != null || showProgress || showSettings) { back() }
     LaunchedEffect(retry) {
         loading = true
         try { val catalog = fetchChapters(context); chapters = catalog.chapters; files = catalog.files; error = false } catch (_: Exception) { error = true }
@@ -222,11 +236,15 @@ class MainActivity : ComponentActivity() {
         }
     }
     Scaffold(topBar = {
-        TopAppBar(title = { Text(if (showProgress) "Ma progression" else if (video != null) "Vidéo" else if (exercise != null) "Exercice" else if (course != null) "Cours" else topic?.title ?: chapter?.title ?: level?.label ?: "Quart d’Heure Maths") },
-            navigationIcon = { if (level != null || showProgress) IconButton(onClick = { back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour") } },
-            actions = { if (!showProgress) IconButton(onClick = { showProgress = true }) { Icon(Icons.Default.BarChart, "Ma progression") } })
+        TopAppBar(title = { Text(if (showSettings) "Réglages" else if (showProgress) "Ma progression" else if (video != null) "Vidéo" else if (exercise != null) "Exercice" else if (course != null) "Cours" else topic?.title ?: chapter?.title ?: level?.label ?: "Quart d’Heure Maths") },
+            navigationIcon = { if (level != null || showProgress || showSettings) IconButton(onClick = { back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour") } },
+            actions = { if (!showProgress && !showSettings) {
+                IconButton(onClick = { showProgress = true }) { Icon(Icons.Default.BarChart, "Ma progression") }
+                IconButton(onClick = { showSettings = true }) { Icon(Icons.Default.Settings, "Réglages") }
+            } })
     }) { padding ->
         when {
+            showSettings -> SettingsContent(theme, onThemeChange, progress, Modifier.padding(padding))
             showProgress -> Column(Modifier.padding(padding).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Sur cet appareil", style = MaterialTheme.typography.titleLarge)
                 Text("Exercices réussis : ${progress.solvedCount}")
@@ -300,31 +318,85 @@ class MainActivity : ComponentActivity() {
             }
             else -> LazyColumn(contentPadding = padding) {
                 item {
-                    Card(modifier = Modifier.fillMaxWidth().padding(16.dp), shape = RoundedCornerShape(24.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-                        Column(Modifier.padding(20.dp)) {
-                            Text("Les maths, à ton rythme.", style = MaterialTheme.typography.titleLarge)
-                            Spacer(Modifier.height(6.dp))
-                            Text("Vidéos, cours et exercices, du collège au lycée.", style = MaterialTheme.typography.bodyMedium)
+                    val heroColors = if (dark) listOf(Color(0xFF32244D), Color(0xFF264350)) else listOf(Color(0xFFEDE6FB), Color(0xFFE3F3FA))
+                    Card(modifier = Modifier.fillMaxWidth().padding(16.dp), shape = RoundedCornerShape(24.dp)) {
+                        Column(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.linearGradient(heroColors)).padding(22.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                            Image(painterResource(R.drawable.site_logo), "Logo Le Quart d’Heure Maths", modifier = Modifier.size(74.dp))
+                            Spacer(Modifier.height(10.dp))
+                            Text("Le Quart d’Heure Maths", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            Spacer(Modifier.height(8.dp))
+                            Text("Vidéos courtes, exercices interactifs et progressifs, suivi de vos progrès.", style = MaterialTheme.typography.bodyMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                         }
                     }
-                    Text("Choisis ton niveau", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
                 }
-                items(levels) { l ->
-                    Card(onClick = { level = l }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
-                        shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-                        Row(Modifier.fillMaxWidth().padding(20.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Column {
-                                Text(l.label, style = MaterialTheme.typography.titleMedium)
-                                Text("${chapters.count { it.level == l.id }} chapitres", style = MaterialTheme.typography.bodySmall)
+                listOf("Collège" to levels.take(4), "Lycée" to levels.drop(4)).forEach { (heading, group) ->
+                    item { Text(heading, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) }
+                    items(group) { l ->
+                        val groupColor = if (heading == "Collège") Color(0xFF6D28D9) else Color(0xFFF59E0B)
+                        Card(onClick = { level = l }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
+                            shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                            Row(Modifier.fillMaxWidth().padding(18.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                    Box(Modifier.size(48.dp).background(groupColor, RoundedCornerShape(14.dp)), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                                        Text(l.label.take(1), color = Color.White, style = MaterialTheme.typography.titleLarge)
+                                    }
+                                    Spacer(Modifier.width(14.dp))
+                                    Column {
+                                        Text(l.label, style = MaterialTheme.typography.titleMedium)
+                                        val count = chapters.count { it.level == l.id }
+                                        Text(if (count == 0) "Bientôt" else "$count chapitres", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                                Text("→", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleLarge)
                             }
-                            Text("→", color = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
+                item { Text("Cours et exercices disponibles progressivement dans cette version. La progression reste sur cet appareil.", modifier = Modifier.padding(20.dp), style = MaterialTheme.typography.bodySmall) }
             }
         }
     }
+}
+
+@Composable private fun SettingsContent(theme: String, onThemeChange: (String) -> Unit, progress: LocalProgress, modifier: Modifier = Modifier) {
+    val uriHandler = LocalUriHandler.current
+    val context = LocalContext.current
+    var confirm by remember { mutableStateOf(false) }
+    val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "—" }.getOrDefault("—") }
+    val links = listOf(
+        "Nos professeurs" to "https://lequartheuremaths.fr/professeurs.html",
+        "Demander un code élève" to "https://lequartheuremaths.fr/demande-code.html",
+        "Mon espace sur le site" to "https://lequartheuremaths.fr/mes-resultats.html",
+        "Espace professeur" to "https://lequartheuremaths.fr/prof/",
+        "Chaîne YouTube" to "https://www.youtube.com/@LQHMaths"
+    )
+    LazyColumn(modifier = modifier, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item { Text("Apparence", style = MaterialTheme.typography.titleLarge) }
+        items(listOf("automatic" to "Automatique", "light" to "Clair", "dark" to "Sombre")) { (value, label) ->
+            Row(Modifier.fillMaxWidth().selectable(selected = theme == value, role = Role.RadioButton, onClick = { onThemeChange(value) }), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                RadioButton(selected = theme == value, onClick = null)
+                Text(label, modifier = Modifier.padding(start = 8.dp))
+            }
+        }
+        item { Text("Automatique suit le réglage de l’appareil. Le choix est conservé sur cet appareil.", style = MaterialTheme.typography.bodySmall) }
+        item { HorizontalDivider(Modifier.padding(vertical = 8.dp)); Text("Ma progression", style = MaterialTheme.typography.titleLarge) }
+        item { Text("Exercices réussis : ${progress.solvedCount}") }
+        item { Text("Tentatives : ${progress.attemptCount}") }
+        item { Text("Progression locale uniquement : pas de connexion ni de synchronisation avec le site pour le moment.", style = MaterialTheme.typography.bodySmall) }
+        item { TextButton(onClick = { confirm = true }) { Text("Effacer la progression", color = MaterialTheme.colorScheme.error) } }
+        item { HorizontalDivider(Modifier.padding(vertical = 8.dp)); Text("Site et ressources", style = MaterialTheme.typography.titleLarge) }
+        items(links) { (label, url) -> TextButton(onClick = { uriHandler.openUri(url) }) { Text("$label ↗") } }
+        item { Text("Ces liens ouvrent le navigateur ou YouTube. Un code utilisé sur le site ne synchronise pas encore l’application.", style = MaterialTheme.typography.bodySmall) }
+        item { HorizontalDivider(Modifier.padding(vertical = 8.dp)); Text("À propos", style = MaterialTheme.typography.titleLarge) }
+        item { Text("Version $version") }
+        item { Text("Catalogue et exercices embarqués : leur mise à jour nécessite une nouvelle version de l’application. Les vidéos nécessitent Internet.", style = MaterialTheme.typography.bodySmall) }
+        item { TextButton(onClick = { uriHandler.openUri("https://lequartheuremaths.fr/mentions-legales.html") }) { Text("Mentions légales du site ↗") } }
+        item { TextButton(onClick = { uriHandler.openUri("https://lequartheuremaths.fr/donnees-personnelles.html") }) { Text("Données personnelles du site ↗") } }
+    }
+    if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("Effacer la progression ?") },
+        text = { Text("Cette action efface les résultats enregistrés sur cet appareil.") },
+        confirmButton = { TextButton(onClick = { progress.reset(); confirm = false }) { Text("Effacer") } },
+        dismissButton = { TextButton(onClick = { confirm = false }) { Text("Annuler") } })
 }
 
 @Composable private fun YoutubePlayer(id: String) {

@@ -99,6 +99,11 @@ struct ContentView: View {
     @StateObject private var catalog = Catalog()
     @StateObject private var progress = LocalProgress()
     @State private var showingProgress = false
+    @State private var showingSettings = false
+    @AppStorage("appearance.theme") private var theme = "automatic"
+    private var selectedScheme: ColorScheme? {
+        switch theme { case "light": return .light; case "dark": return .dark; default: return nil }
+    }
     var body: some View {
         NavigationStack {
             Group {
@@ -110,69 +115,137 @@ struct ContentView: View {
                         Button("Réessayer") { Task { await catalog.load() } }.buttonStyle(.borderedProminent)
                     }.padding()
                 } else {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 22) {
-                            HStack(alignment: .center, spacing: 16) {
-                                Image(systemName: "function")
-                                    .font(.system(size: 30, weight: .bold))
-                                    .frame(width: 62, height: 62)
-                                    .foregroundStyle(.orange)
-                                    .background(.orange.opacity(0.13), in: RoundedRectangle(cornerRadius: 20))
-                                VStack(alignment: .leading, spacing: 5) {
-                                    Text("Les maths, à ton rythme.")
-                                        .font(.title3.bold())
-                                    Text("Vidéos, cours et exercices, du collège au lycée.")
-                                        .font(.subheadline).foregroundStyle(.secondary)
-                                }
-                                Spacer(minLength: 0)
-                            }
-                            .padding(20)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .modifier(GlassHero())
-                            Text("Choisis ton niveau").font(.title2.bold())
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 165), spacing: 12)], spacing: 12) {
-                                ForEach(Level.all) { level in
-                                    NavigationLink(value: level) {
-                                        VStack(alignment: .leading, spacing: 14) {
-                                            Image(systemName: level.symbol).font(.title2).foregroundStyle(.orange)
-                                            VStack(alignment: .leading, spacing: 4) {
-                                                Text(level.name).font(.headline).foregroundStyle(.primary)
-                                                Text("\(catalog.chapters.filter { $0.niveau == level.id }.count) chapitres")
-                                                    .font(.caption).foregroundStyle(.secondary)
-                                            }
-                                            Image(systemName: "arrow.right").foregroundStyle(.orange)
-                                        }
-                                        .frame(maxWidth: .infinity, minHeight: 130, alignment: .leading)
-                                        .padding(16)
-                                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24))
-                                        .contentShape(RoundedRectangle(cornerRadius: 24))
-                                    }.buttonStyle(.plain)
-                                }
-                            }
-                        }
-                        .frame(maxWidth: 950)
-                        .padding()
-                    }
-                    .background {
-                        LinearGradient(colors: [.orange.opacity(0.12), Color(uiColor: .systemBackground), .blue.opacity(0.07)], startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea()
-                    }
+                    SiteHomeView(catalog: catalog)
                 }
             }
             .navigationTitle("Quart d’Heure Maths")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
+                ToolbarItemGroup(placement: .navigationBarTrailing) {
                     Button { showingProgress = true } label: { Image(systemName: "chart.bar.fill") }
                         .accessibilityLabel("Ma progression")
+                    Button { showingSettings = true } label: { Image(systemName: "gearshape") }
+                        .accessibilityLabel("Réglages")
                 }
             }
             .navigationDestination(for: Level.self) { level in LevelView(level: level, chapters: catalog.chapters.filter { $0.niveau == level.id }, exerciseFiles: catalog.exerciseFiles) }
         }
-        .tint(.orange)
-        .preferredColorScheme(.dark)
+        .tint(SitePalette.indigo)
+        .preferredColorScheme(selectedScheme)
         .environmentObject(progress)
         .sheet(isPresented: $showingProgress) { ProgressSummaryView().environmentObject(progress) }
+        .sheet(isPresented: $showingSettings) { SettingsView().environmentObject(progress) }
         .task { await catalog.load() }
+    }
+}
+
+enum SitePalette {
+    static let violet = Color(red: 109/255, green: 40/255, blue: 217/255)
+    static let orange = Color(red: 245/255, green: 158/255, blue: 11/255)
+    static let indigo = Color(uiColor: UIColor { trait in
+        trait.userInterfaceStyle == .dark ? UIColor(red: 165/255, green: 180/255, blue: 252/255, alpha: 1) : UIColor(red: 67/255, green: 56/255, blue: 202/255, alpha: 1)
+    })
+    static let card = Color(uiColor: UIColor { trait in
+        trait.userInterfaceStyle == .dark ? UIColor(red: 28/255, green: 30/255, blue: 58/255, alpha: 1) : .white
+    })
+}
+
+struct SiteHomeView: View {
+    @ObservedObject var catalog: Catalog
+    @Environment(\.colorScheme) private var scheme
+    private var isDark: Bool { scheme == .dark }
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                VStack(spacing: 12) {
+                    Image("SiteLogo").resizable().scaledToFit().frame(width: 74, height: 74).accessibilityLabel("Logo Le Quart d’Heure Maths")
+                    Text("Le Quart d’Heure Maths").font(.title.bold()).multilineTextAlignment(.center).foregroundStyle(SitePalette.indigo)
+                    Text("Vidéos courtes, exercices interactifs et progressifs, suivi de vos progrès.")
+                        .font(.subheadline).multilineTextAlignment(.center).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity).padding(.vertical, 28).padding(.horizontal, 16)
+                .background(LinearGradient(colors: isDark ? [Color(red: 50/255, green: 36/255, blue: 77/255), Color(red: 38/255, green: 67/255, blue: 80/255)] : [Color(red: 237/255, green: 230/255, blue: 251/255), Color(red: 227/255, green: 243/255, blue: 250/255)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 26))
+                levelGroup("Collège", levels: Array(Level.all.prefix(4)), tint: SitePalette.violet)
+                levelGroup("Lycée", levels: Array(Level.all.dropFirst(4)), tint: SitePalette.orange)
+                Text("Cours et exercices disponibles progressivement dans cette version. La progression reste sur cet appareil.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: 950).padding()
+        }
+        .background(LinearGradient(colors: isDark ? [Color(red: 18/255, green: 18/255, blue: 42/255), Color(red: 15/255, green: 26/255, blue: 51/255)] : [Color(red: 237/255, green: 233/255, blue: 254/255), Color(red: 219/255, green: 234/255, blue: 254/255)], startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea())
+    }
+    private func levelGroup(_ title: String, levels: [Level], tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title).font(.title2.bold())
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 12)], spacing: 12) {
+                ForEach(levels) { level in
+                    NavigationLink(value: level) {
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack {
+                                Image(systemName: level.symbol).font(.title2).foregroundStyle(.white).frame(width: 44, height: 44).background(tint, in: RoundedRectangle(cornerRadius: 14))
+                                Spacer()
+                                Text(level.name).font(.headline).foregroundStyle(.primary).multilineTextAlignment(.trailing)
+                            }
+                            let count = catalog.chapters.filter { $0.niveau == level.id }.count
+                            if count == 0 { Text("Bientôt").font(.subheadline).foregroundStyle(.secondary) }
+                            else {
+                                Label("\(count) chapitres", systemImage: "folder").font(.subheadline).foregroundStyle(.secondary)
+                                Text("Voir les chapitres →").font(.subheadline.bold()).foregroundStyle(SitePalette.indigo)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 128, alignment: .leading).padding(16)
+                        .background(SitePalette.card, in: RoundedRectangle(cornerRadius: 22))
+                        .contentShape(RoundedRectangle(cornerRadius: 22))
+                    }.buttonStyle(.plain)
+                }
+            }
+        }
+    }
+}
+
+struct SettingsView: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var progress: LocalProgress
+    @AppStorage("appearance.theme") private var theme = "automatic"
+    @State private var confirmReset = false
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Picker("Thème", selection: $theme) {
+                        Label("Automatique", systemImage: "circle.lefthalf.filled").tag("automatic")
+                        Label("Clair", systemImage: "sun.max").tag("light")
+                        Label("Sombre", systemImage: "moon").tag("dark")
+                    }.pickerStyle(.inline)
+                    Text("Automatique suit le réglage de l’appareil. Le choix est conservé sur cet appareil.").font(.footnote).foregroundStyle(.secondary)
+                } header: { Text("Apparence") }
+                Section("Ma progression") {
+                    LabeledContent("Exercices réussis", value: "\(progress.solvedCount)")
+                    LabeledContent("Tentatives", value: "\(progress.attemptCount)")
+                    Text("Progression locale uniquement : pas de connexion ni de synchronisation avec le site pour le moment.").font(.footnote).foregroundStyle(.secondary)
+                    Button("Effacer la progression", role: .destructive) { confirmReset = true }
+                }
+                Section("Site et ressources") {
+                    Link("Nos professeurs", destination: URL(string: "https://lequartheuremaths.fr/professeurs.html")!)
+                    Link("Demander un code élève", destination: URL(string: "https://lequartheuremaths.fr/demande-code.html")!)
+                    Link("Mon espace sur le site", destination: URL(string: "https://lequartheuremaths.fr/mes-resultats.html")!)
+                    Link("Espace professeur", destination: URL(string: "https://lequartheuremaths.fr/prof/")!)
+                    Link("Chaîne YouTube", destination: URL(string: "https://www.youtube.com/@LQHMaths")!)
+                    Text("Ces liens ouvrent le navigateur ou YouTube. Un code utilisé sur le site ne synchronise pas encore l’application.").font(.footnote).foregroundStyle(.secondary)
+                }
+                Section("À propos") {
+                    LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—")
+                    Text("Catalogue et exercices embarqués : leur mise à jour nécessite une nouvelle version de l’application. Les vidéos nécessitent Internet.").font(.footnote).foregroundStyle(.secondary)
+                    Link("Mentions légales du site", destination: URL(string: "https://lequartheuremaths.fr/mentions-legales.html")!)
+                    Link("Données personnelles du site", destination: URL(string: "https://lequartheuremaths.fr/donnees-personnelles.html")!)
+                }
+            }
+            .navigationTitle("Réglages").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } } }
+            .confirmationDialog("Effacer toute la progression sur cet appareil ?", isPresented: $confirmReset, titleVisibility: .visible) {
+                Button("Effacer", role: .destructive) { progress.reset() }
+            }
+        }
     }
 }
 

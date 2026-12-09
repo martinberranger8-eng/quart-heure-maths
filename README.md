@@ -8,6 +8,11 @@ YouTube officiel en ligne ; leur comptabilisation dépend des règles de YouTube
 La progression des exercices compatibles est stockée uniquement sur l’appareil :
 elle n’est pas synchronisée et peut disparaître à la désinstallation.
 
+L’interface utilise les couleurs principales du site, avec un réglage natif
+clair, sombre ou automatique, conservé sur l’appareil. Les réglages regroupent
+la progression locale et des liens externes vers les ressources du site. Ces
+liens ne connectent pas l’application et ne synchronisent pas sa progression.
+
 ## État et limites
 
 - Les applications ne couvrent encore qu’une partie des cours et des exercices.
