@@ -2,7 +2,21 @@ import SwiftUI
 import WebKit
 
 // Catalog comes from the same publicly published data as the website.
-struct SiteData: Decodable { let videos: Videos }
+struct SiteData: Decodable { let videos: Videos; let exercices: [ExerciseFile] }
+struct ExerciseFile: Decodable {
+    let fichier: String
+    let niveau: String
+    let chapitre: String
+}
+struct ExerciseDocument: Decodable { let exercices: [Exercise] }
+struct Exercise: Decodable {
+    let sousPartie, type, enonce, reponse, choix, correction, image, variables, figure, aide: String
+    let ref: String?
+}
+func canonicalChapter(_ s: String) -> String {
+    s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR"))
+        .replacingOccurrences(of: "[^a-z0-9]+", with: "", options: .regularExpression)
+}
 struct Videos: Decodable { let chapitres: [Chapter] }
 struct Chapter: Decodable, Identifiable {
     let niveau: String
@@ -19,6 +33,7 @@ struct Topic: Decodable, Identifiable {
 
 @MainActor final class Catalog: ObservableObject {
     @Published var chapters: [Chapter] = []
+    @Published var exerciseFiles: [ExerciseFile] = []
     @Published var loading = false
     @Published var error: String?
 
@@ -33,7 +48,9 @@ struct Topic: Decodable, Identifiable {
             guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
                 throw URLError(.badServerResponse)
             }
-            chapters = try JSONDecoder().decode(SiteData.self, from: data).videos.chapitres
+            let site = try JSONDecoder().decode(SiteData.self, from: data)
+            chapters = site.videos.chapitres
+            exerciseFiles = site.exercices
             error = nil
         } catch {
             self.error = "Impossible de charger les chapitres. Vérifie ta connexion puis réessaie."
@@ -126,7 +143,7 @@ struct ContentView: View {
                     }.accessibilityLabel("Actualiser le catalogue")
                 }
             }
-            .navigationDestination(for: Level.self) { level in LevelView(level: level, chapters: catalog.chapters.filter { $0.niveau == level.id }) }
+            .navigationDestination(for: Level.self) { level in LevelView(level: level, chapters: catalog.chapters.filter { $0.niveau == level.id }, exerciseFiles: catalog.exerciseFiles) }
         }
         .tint(.orange)
         .task { await catalog.load() }
@@ -136,6 +153,7 @@ struct ContentView: View {
 struct LevelView: View {
     let level: Level
     let chapters: [Chapter]
+    let exerciseFiles: [ExerciseFile]
     @State private var search = ""
     var filtered: [Chapter] {
         search.isEmpty ? chapters : chapters.filter { $0.chapitre.localizedCaseInsensitiveContains(search) || $0.section.localizedCaseInsensitiveContains(search) }
@@ -145,7 +163,7 @@ struct LevelView: View {
             if chapters.isEmpty { Text("Les cours de ce niveau arrivent progressivement.").foregroundStyle(.secondary) }
             ForEach(filtered) { chapter in
                 NavigationLink {
-                    ChapterView(chapter: chapter)
+                    ChapterView(chapter: chapter, exerciseFiles: exerciseFiles)
                 } label: {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(chapter.chapitre).font(.headline)
@@ -161,12 +179,15 @@ struct LevelView: View {
 
 struct ChapterView: View {
     let chapter: Chapter
+    let exerciseFiles: [ExerciseFile]
     var body: some View {
         List {
             Section("Notions") {
                 ForEach(chapter.sousParties) { topic in
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(topic.label)
+                        NavigationLink {
+                            TopicExerciseView(topic: topic.label, files: exerciseFiles.filter { $0.niveau == chapter.niveau && canonicalChapter($0.chapitre) == canonicalChapter(chapter.chapitre) })
+                        } label: { Text(topic.label).font(.headline) }
                         ForEach(Array(topic.videos.enumerated()), id: \.offset) { index, video in
                             if let videoID = youtubeID(video) {
                                 NavigationLink {
@@ -181,7 +202,7 @@ struct ChapterView: View {
                 }
             }
             Section {
-                Text("Les exercices et la synchronisation sont en cours de développement.")
+                Text("Les exercices natifs et la synchronisation sont en cours de développement ; seule une partie des QCM est disponible dans cette version de travail.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
@@ -236,5 +257,89 @@ struct YouTubePlayer: UIViewRepresentable {
         """
         let appID = (Bundle.main.bundleIdentifier ?? "fr.lequartheuremaths.app").lowercased()
         view.loadHTMLString(html, baseURL: URL(string: "https://\(appID)/"))
+    }
+}
+
+// QCM statiques uniquement : les autres formats ne sont jamais corrigés au hasard.
+func supportedQCM(_ e: Exercise) -> Bool {
+    guard e.type.lowercased() == "qcm", e.variables.isEmpty, e.image.isEmpty, e.figure.isEmpty else { return false }
+    let fields = [e.enonce, e.reponse, e.choix, e.aide, e.correction]
+    guard !fields.contains(where: { $0.contains("{") || $0.contains("<") || $0.contains("$") || $0.contains("[") }) else { return false }
+    let choices = e.choix.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+    let answer = e.reponse.trimmingCharacters(in: .whitespacesAndNewlines)
+    return choices.count >= 2 && Set(choices).count == choices.count && choices.filter { $0 == answer }.count == 1
+}
+
+struct TopicExerciseView: View {
+    let topic: String
+    let files: [ExerciseFile]
+    @State private var exercises: [Exercise] = []
+    @State private var unsupported = 0
+    @State private var loading = true
+    @State private var message: String?
+    var body: some View {
+        List {
+            if loading { ProgressView("Chargement des exercices…") }
+            else if let message { Text(message) }
+            else {
+                Section {
+                    Text("Version de travail : les résultats ne sont pas encore synchronisés avec le site.").font(.footnote).foregroundStyle(.secondary)
+                }
+                Section("QCM disponibles") {
+                    if exercises.isEmpty { Text("Aucun QCM compatible dans cette notion pour le moment.") }
+                    ForEach(Array(exercises.enumerated()), id: \.offset) { index, exercise in
+                        NavigationLink("Exercice \(index + 1)") { StaticQCMView(exercise: exercise) }
+                    }
+                }
+                if unsupported > 0 { Text("\(unsupported) autre(s) exercice(s) ne sont pas encore disponibles en natif.").font(.footnote).foregroundStyle(.secondary) }
+            }
+        }
+        .navigationTitle(topic).navigationBarTitleDisplayMode(.inline)
+        .task { await load() }
+    }
+    private func load() async {
+        defer { loading = false }
+        guard !files.isEmpty else { message = "Aucun fichier d’exercices associé à ce chapitre."; return }
+        do {
+            var found: [Exercise] = []
+            for file in files {
+                guard file.fichier.range(of: "^[A-Za-z0-9_-]+$", options: .regularExpression) != nil,
+                      let url = URL(string: "https://lequartheuremaths.fr/donnees/publie/exercices/\(file.fichier).json") else { continue }
+                let (data, response) = try await URLSession.shared.data(from: url)
+                guard let response = response as? HTTPURLResponse, (200..<300).contains(response.statusCode) else { throw URLError(.badServerResponse) }
+                found += try JSONDecoder().decode(ExerciseDocument.self, from: data).exercices.filter { canonicalChapter($0.sousPartie) == canonicalChapter(topic) }
+            }
+            exercises = found.filter(supportedQCM)
+            unsupported = found.count - exercises.count
+        } catch { message = "Impossible de charger les exercices. Vérifie ta connexion et réessaie." }
+    }
+}
+
+struct StaticQCMView: View {
+    let exercise: Exercise
+    @State private var selection: String?
+    @State private var checked = false
+    @State private var hint = false
+    var choices: [String] { exercise.choix.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty } }
+    var body: some View {
+        Form {
+            Section { Text(exercise.enonce).font(.headline) }
+            Section("Ta réponse") {
+                ForEach(choices, id: \.self) { choice in
+                    Button { selection = choice; checked = false } label: {
+                        Label(choice, systemImage: selection == choice ? "largecircle.fill.circle" : "circle")
+                    }.foregroundStyle(.primary)
+                }
+                Button("Vérifier") { checked = true }.disabled(selection == nil)
+            }
+            if checked {
+                Section(selection == exercise.reponse.trimmingCharacters(in: .whitespacesAndNewlines) ? "Bonne réponse" : "Ce n’est pas encore ça") {
+                    Text(exercise.correction.isEmpty ? "Réponse : \(exercise.reponse)" : exercise.correction)
+                }
+            }
+            if !exercise.aide.isEmpty {
+                Section { Button(hint ? "Masquer le coup de pouce" : "Coup de pouce") { hint.toggle() }; if hint { Text(exercise.aide) } }
+            }
+        }.navigationTitle("Exercice").navigationBarTitleDisplayMode(.inline)
     }
 }
