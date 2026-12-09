@@ -38,6 +38,18 @@ def tap(node):
     if x2 <= x1 or y2 <= y1: raise RuntimeError('Élément invisible')
     adb('shell', 'input', 'tap', str((x1+x2)//2), str((y1+y2)//2))
 
+def wait_preference(value):
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline:
+        try:
+            saved = adb('shell', 'run-as', 'fr.lequartheuremaths.app', 'cat', '/data/data/fr.lequartheuremaths.app/shared_prefs/appearance.xml').decode('utf8')
+            if '>' + value + '</string>' in saved:
+                return
+        except RuntimeError:
+            pass
+        time.sleep(1)
+    raise RuntimeError('Thème non enregistré : ' + value)
+
 site = json.loads((ROOT/'Content/site.json').read_text(encoding='utf-8'))
 chapter = next(c for c in site['videos']['chapitres'] if c['niveau'] == '6e')
 adb('install', '-r', str(ROOT/'android/app/build/outputs/apk/debug/app-debug.apk'))
@@ -46,14 +58,12 @@ adb('shell', 'am', 'start', '-W', '-n', 'fr.lequartheuremaths.app/.MainActivity'
 tap(wait_node('Réglages'))
 for label, value in [('Clair', 'light'), ('Sombre', 'dark'), ('Automatique', 'automatic')]:
     tap(wait_node(label))
-    saved = adb('shell', 'run-as', 'fr.lequartheuremaths.app', 'cat', '/data/data/fr.lequartheuremaths.app/shared_prefs/appearance.xml').decode('utf8')
-    if '>' + value + '</string>' not in saved: raise RuntimeError('Thème non enregistré : ' + value)
+    wait_preference(value)
 adb('shell', 'am', 'force-stop', 'fr.lequartheuremaths.app')
 adb('shell', 'am', 'start', '-W', '-n', 'fr.lequartheuremaths.app/.MainActivity')
 tap(wait_node('Réglages'))
 wait_node('Automatique')
-saved = adb('shell', 'run-as', 'fr.lequartheuremaths.app', 'cat', '/data/data/fr.lequartheuremaths.app/shared_prefs/appearance.xml').decode('utf8')
-if '>automatic</string>' not in saved: raise RuntimeError('Thème perdu au redémarrage')
+wait_preference('automatic')
 adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
 tap(wait_node('Rechercher une notion, un chapitre'))
 adb('shell', 'input', 'text', 'entiers')
