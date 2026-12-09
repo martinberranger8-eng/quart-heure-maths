@@ -126,19 +126,22 @@ struct NativeMathTabShell: UIViewControllerRepresentable {
         settings.tabBarItem = UITabBarItem(title: "Réglages", image: UIImage(systemName: "gearshape"), selectedImage: UIImage(systemName: "gearshape.fill"))
         [home, space, settings].forEach { $0.view.backgroundColor = .clear }
         controller.setViewControllers([home, space, settings], animated: false)
-        let appearance = UITabBarAppearance()
-        appearance.configureWithDefaultBackground()
         let selected = UIColor { trait in
             trait.userInterfaceStyle == .dark ? UIColor(red: 165/255, green: 180/255, blue: 252/255, alpha: 1) : UIColor(red: 67/255, green: 56/255, blue: 202/255, alpha: 1)
         }
-        for item in [appearance.stackedLayoutAppearance, appearance.inlineLayoutAppearance, appearance.compactInlineLayoutAppearance] {
-            item.selected.iconColor = selected
-            item.selected.titleTextAttributes = [.foregroundColor: selected]
-            item.normal.iconColor = .secondaryLabel
-            item.normal.titleTextAttributes = [.foregroundColor: UIColor.secondaryLabel]
+        if #unavailable(iOS 26.0) {
+            let appearance = UITabBarAppearance()
+            appearance.configureWithDefaultBackground()
+            for item in [appearance.stackedLayoutAppearance, appearance.inlineLayoutAppearance, appearance.compactInlineLayoutAppearance] {
+                item.selected.iconColor = selected
+                item.selected.titleTextAttributes = [.foregroundColor: selected]
+                item.normal.iconColor = .secondaryLabel
+                item.normal.titleTextAttributes = [.foregroundColor: UIColor.secondaryLabel]
+            }
+            controller.tabBar.standardAppearance = appearance
+            controller.tabBar.scrollEdgeAppearance = appearance
         }
-        controller.tabBar.standardAppearance = appearance
-        controller.tabBar.scrollEdgeAppearance = appearance
+        // On iOS 26 leave the system material untouched, allowing the actual Liquid Glass bar.
         controller.tabBar.tintColor = selected
         controller.tabBar.unselectedItemTintColor = .secondaryLabel
         controller.selectedIndex = min(max(selectedTab, 0), 2)
