@@ -9,7 +9,7 @@ struct ExerciseFile: Decodable {
     let chapitre: String
 }
 struct ExerciseDocument: Decodable { let exercices: [Exercise] }
-struct ExerciseRecord { let exercise: Exercise; let source: String; let identity: String }
+struct ExerciseRecord { let exercise: Exercise; let source: String; let identity: String; let alternatives: [Exercise] }
 struct ExerciseVariant: Decodable { let enonce, reponse, choix, aide, correction: String }
 struct Exercise: Decodable {
     let sousPartie, type, enonce, reponse, choix, correction, image, variables, figure, aide: String
@@ -380,8 +380,9 @@ struct TopicExerciseView: View {
                    let parsed = try? JSONDecoder().decode([String: [ExerciseVariant]].self, from: variantData) { variants = parsed }
                 found += decoded.exercices.enumerated().compactMap { index, original in
                     guard canonicalChapter(original.sousPartie) == canonicalChapter(topic) else { return nil }
-                    let displayed = variants[String(index)]?.randomElement().map { original.applying($0) } ?? original
-                    return ExerciseRecord(exercise: displayed, source: file.fichier, identity: exerciseKey(original))
+                    let alternatives = (variants[String(index)] ?? []).map { original.applying($0) }
+                    let displayed = alternatives.randomElement() ?? original
+                    return ExerciseRecord(exercise: displayed, source: file.fichier, identity: exerciseKey(original), alternatives: alternatives)
                 }
             }
             exercises = found.filter { supportedExercise($0.exercise) }
@@ -394,7 +395,8 @@ struct TopicExerciseView: View {
 struct NativeExerciseView: View {
     let record: ExerciseRecord
     @EnvironmentObject private var progress: LocalProgress
-    private var exercise: Exercise { record.exercise }
+    @State private var exercise: Exercise
+    init(record: ExerciseRecord) { self.record = record; _exercise = State(initialValue: record.exercise) }
     @State private var selected: Set<String> = []
     @State private var answers: [Int: Bool] = [:]
     @State private var number = ""
@@ -473,6 +475,13 @@ struct NativeExerciseView: View {
             }
             if !exercise.aide.isEmpty {
                 Section { Button(hint ? "Masquer le coup de pouce" : "Coup de pouce") { hint.toggle() }; if hint { Text(exercise.aide) } }
+            }
+            if record.alternatives.count > 1 {
+                Section { Button("Refaire avec d’autres nombres") {
+                    let other = record.alternatives.filter { $0.enonce != exercise.enonce || $0.choix != exercise.choix || $0.reponse != exercise.reponse }
+                    if let next = other.randomElement() { exercise = next }
+                    selected = []; answers = [:]; completed = [:]; number = ""; checked = false; hint = false
+                } }
             }
         }.navigationTitle("Exercice").navigationBarTitleDisplayMode(.inline)
     }

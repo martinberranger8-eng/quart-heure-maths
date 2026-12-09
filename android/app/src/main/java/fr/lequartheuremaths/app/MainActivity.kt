@@ -33,9 +33,10 @@ import java.util.Locale
 private data class Chapter(val level: String, val section: String, val title: String, val topics: List<Topic>)
 private data class Topic(val title: String, val videos: List<String>)
 private data class ExerciseFile(val name: String, val level: String, val chapter: String)
+private data class VariantData(val prompt: String, val answer: String, val choices: String, val correction: String, val hint: String)
 private data class Exercise(val topic: String, val type: String, val prompt: String, val answer: String,
     val choices: String, val correction: String, val image: String, val variables: String, val figure: String, val hint: String,
-    val ref: String, val source: String, val tolerance: String, val identity: String = "")
+    val ref: String, val source: String, val tolerance: String, val identity: String = "", val alternatives: List<VariantData> = emptyList())
 private data class CatalogData(val chapters: List<Chapter>, val files: List<ExerciseFile>)
 private data class Level(val id: String, val label: String)
 private val levels = listOf(Level("6e", "6ème"), Level("5e", "5ème"), Level("4e", "4ème"), Level("3e", "3ème"), Level("2nd", "Seconde"), Level("1ere", "Première"), Level("Terminale", "Terminale"))
@@ -72,9 +73,12 @@ private suspend fun fetchExercises(context: Context, files: List<ExerciseFile>, 
             val group = variants.optJSONArray(i.toString())
             if (group == null || group.length() == 0) original.copy(identity = exerciseKey(original))
             else {
-                val v = group.getJSONObject(kotlin.random.Random.nextInt(group.length()))
-                original.copy(prompt = v.getString("enonce"), answer = v.getString("reponse"), choices = v.getString("choix"),
-                    correction = v.getString("correction"), hint = v.getString("aide"), variables = "", identity = exerciseKey(original))
+                val alternatives = (0 until group.length()).map { index -> group.getJSONObject(index).let { v ->
+                    VariantData(v.getString("enonce"), v.getString("reponse"), v.getString("choix"), v.getString("correction"), v.getString("aide"))
+                } }
+                val v = alternatives.random()
+                original.copy(prompt = v.prompt, answer = v.answer, choices = v.choices,
+                    correction = v.correction, hint = v.hint, variables = "", identity = exerciseKey(original), alternatives = alternatives)
             }
         } }.filter { canonical(it.topic) == canonical(topic) }
     }
@@ -323,7 +327,8 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable private fun NativeExercise(exercise: Exercise, progress: LocalProgress, modifier: Modifier = Modifier) {
-    val kind = exercise.type.lowercase(Locale.ROOT)
+    var current by remember(exercise) { mutableStateOf(exercise) }
+    val kind = current.type.lowercase(Locale.ROOT)
     var selected by remember(exercise) { mutableStateOf(setOf<String>()) }
     val answers = remember(exercise) { mutableStateMapOf<Int, Boolean>() }
     var number by remember(exercise) { mutableStateOf("") }
@@ -331,14 +336,14 @@ class MainActivity : ComponentActivity() {
     var checked by remember(exercise) { mutableStateOf(false) }
     var wasCorrect by remember(exercise) { mutableStateOf(false) }
     var hint by remember(exercise) { mutableStateOf(false) }
-    val choices = exercise.choices.split("|").map { it.trim() }.filter { it.isNotEmpty() }
-    val expected = exercise.answer.split("|").map { it.trim() }.filter { it.isNotEmpty() }
-    val completionFields = completionPieces(exercise.choices)?.mapNotNull { it.field } ?: emptyList()
+    val choices = current.choices.split("|").map { it.trim() }.filter { it.isNotEmpty() }
+    val expected = current.answer.split("|").map { it.trim() }.filter { it.isNotEmpty() }
+    val completionFields = completionPieces(current.choices)?.mapNotNull { it.field } ?: emptyList()
     val canVerify = when (kind) { "completer" -> completionFields.isNotEmpty() && completionFields.all { !completed[it.index].isNullOrBlank() }; "nombre" -> plainNumber(number) != null; "vrai-faux" -> answers.size == choices.size; else -> selected.isNotEmpty() }
     LazyColumn(modifier = modifier, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item { Text(exercise.prompt, style = MaterialTheme.typography.titleMedium) }
+        item { Text(current.prompt, style = MaterialTheme.typography.titleMedium) }
         when (kind) {
-            "completer" -> items(completionPieces(exercise.choices) ?: emptyList()) { piece ->
+            "completer" -> items(completionPieces(current.choices) ?: emptyList()) { piece ->
                 val field = piece.field
                 if (field == null) Text(piece.text)
                 else if (field.choices.isEmpty()) OutlinedTextField(value = completed[field.index] ?: "", onValueChange = { completed[field.index] = it; checked = false }, label = { Text("Réponse") }, singleLine = true)
@@ -371,7 +376,7 @@ class MainActivity : ComponentActivity() {
         item { Button(enabled = canVerify, onClick = {
             wasCorrect = when (kind) {
                 "completer" -> completionFields.all { completionEqual(completed[it.index] ?: "", it.answer) }
-                "nombre" -> kotlin.math.abs((plainNumber(number) ?: Double.NaN) - (plainNumber(exercise.answer) ?: Double.NaN)) <= (plainNumber(exercise.tolerance) ?: 0.0) + 1e-9
+                "nombre" -> kotlin.math.abs((plainNumber(number) ?: Double.NaN) - (plainNumber(current.answer) ?: Double.NaN)) <= (plainNumber(current.tolerance) ?: 0.0) + 1e-9
                 "vrai-faux" -> choices.indices.all { answers[it] == expected[it].uppercase(Locale.ROOT).startsWith("V") }
                 else -> selected == expected.toSet()
             }
@@ -379,11 +384,18 @@ class MainActivity : ComponentActivity() {
         }) { Text("Vérifier") } }
         if (checked) item {
             Text(if (wasCorrect) "Bonne réponse" else "Ce n’est pas encore ça", style = MaterialTheme.typography.titleMedium)
-            Text(exercise.correction.ifEmpty { "Réponse : ${exercise.answer}" })
+            Text(current.correction.ifEmpty { "Réponse : ${current.answer}" })
         }
-        if (exercise.hint.isNotEmpty()) item {
+        if (current.hint.isNotEmpty()) item {
             TextButton(onClick = { hint = !hint }) { Text(if (hint) "Masquer le coup de pouce" else "Coup de pouce") }
-            if (hint) Text(exercise.hint)
+            if (hint) Text(current.hint)
+        }
+        if (exercise.alternatives.size > 1) item {
+            TextButton(onClick = {
+                val other = exercise.alternatives.filter { it.prompt != current.prompt || it.choices != current.choices || it.answer != current.answer }
+                other.randomOrNull()?.let { v -> current = current.copy(prompt = v.prompt, answer = v.answer, choices = v.choices, correction = v.correction, hint = v.hint) }
+                selected = emptySet(); answers.clear(); completed.clear(); number = ""; checked = false; hint = false
+            }) { Text("Refaire avec d’autres nombres") }
         }
     }
 }
