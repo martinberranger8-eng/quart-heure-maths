@@ -261,7 +261,7 @@ struct SiteHomeView: View {
                             }
                         }.frame(maxWidth: .infinity, minHeight: 145, alignment: .topLeading).padding(16).modifier(SiteCard())
                             .contentShape(RoundedRectangle(cornerRadius: 22))
-                    }.buttonStyle(.plain)
+                    }.buttonStyle(.plain).accessibilityIdentifier("level.\(level.id)")
                 }
             }
         }
@@ -346,9 +346,9 @@ struct SettingsView: View {
                         Divider().padding(.leading, 12)
                         HStack { Text("Langue de l’interface"); Spacer(); Text("Français").foregroundStyle(.secondary) }.font(.subheadline).padding(12)
                         Divider().padding(.leading, 12)
-                        Button { legalPage = .mentions } label: { settingsRow("Mentions légales", detail: nil, icon: "doc.text", external: false) }.buttonStyle(.plain)
+                        Button { legalPage = .mentions } label: { settingsRow("Mentions légales", detail: nil, icon: "doc.text", external: false) }.buttonStyle(.plain).accessibilityIdentifier("settings.mentions")
                         Divider().padding(.leading, 54)
-                        Button { legalPage = .privacy } label: { settingsRow("Données personnelles", detail: nil, icon: "hand.raised", external: false) }.buttonStyle(.plain)
+                        Button { legalPage = .privacy } label: { settingsRow("Données personnelles", detail: nil, icon: "hand.raised", external: false) }.buttonStyle(.plain).accessibilityIdentifier("settings.privacy")
                     }.padding(12).modifier(SiteCard())
                     Text("Le catalogue est embarqué dans l’app. Les vidéos nécessitent une connexion Internet.").font(.footnote).foregroundStyle(.secondary)
                 }.frame(maxWidth: 700).padding(16).padding(.bottom, 22)
@@ -365,7 +365,7 @@ struct SettingsView: View {
                 Spacer()
                 Image(systemName: theme == value ? "checkmark.circle.fill" : "circle").foregroundStyle(theme == value ? SitePalette.indigo : Color.secondary)
             }.padding(.vertical, 9).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityAddTraits(theme == value ? .isSelected : [])
+        }.buttonStyle(.plain).accessibilityAddTraits(theme == value ? .isSelected : []).accessibilityIdentifier("theme.\(value)")
     }
     private func settingsRow(_ title: String, detail: String?, icon: String, external: Bool) -> some View {
         HStack(spacing: 12) {
@@ -536,7 +536,7 @@ struct LevelView: View {
                                 ForEach(group) { chapter in
                                     NavigationLink { ChapterView(chapter: chapter, exerciseFiles: exerciseFiles) } label: {
                                         ChapterCard(chapter: chapter)
-                                    }.buttonStyle(.plain)
+                                    }.buttonStyle(.plain).accessibilityIdentifier("chapter.\(chapter.id)")
                                 }
                             }
                         }

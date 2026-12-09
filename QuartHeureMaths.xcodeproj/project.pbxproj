@@ -4,10 +4,24 @@
  classes = {};
  objectVersion = 56;
  objects = {
-  A00000000000000000000001 = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 1600; TargetAttributes = {A00000000000000000000002 = {CreatedOnToolsVersion = 16.0; }; }; }; buildConfigurationList = A00000000000000000000003; compatibilityVersion = "Xcode 14.0"; developmentRegion = fr; hasScannedForEncodings = 0; knownRegions = (fr, en, Base); mainGroup = A00000000000000000000004; productRefGroup = A00000000000000000000005; projectDirPath = ""; projectRoot = ""; targets = (A00000000000000000000002); };
+  B00000000000000000000001 = {isa = PBXNativeTarget; buildConfigurationList = B00000000000000000000004; buildPhases = (B00000000000000000000005, B00000000000000000000006, B00000000000000000000007); buildRules = (); dependencies = (B00000000000000000000008); name = QuartHeureMathsUITests; productName = QuartHeureMathsUITests; productReference = B00000000000000000000003; productType = "com.apple.product-type.bundle.ui-testing"; };
+  B00000000000000000000002 = {isa = PBXGroup; children = (B00000000000000000000009); path = QuartHeureMathsUITests; sourceTree = "<group>"; };
+  B00000000000000000000003 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = QuartHeureMathsUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+  B00000000000000000000004 = {isa = XCConfigurationList; buildConfigurations = (B0000000000000000000000A, B0000000000000000000000B); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+  B00000000000000000000005 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (B0000000000000000000000C); runOnlyForDeploymentPostprocessing = 0; };
+  B00000000000000000000006 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+  B00000000000000000000007 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+  B00000000000000000000008 = {isa = PBXTargetDependency; target = A00000000000000000000002; targetProxy = B0000000000000000000000D; };
+  B00000000000000000000009 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationUITests.swift; sourceTree = "<group>"; };
+  B0000000000000000000000A = {isa = XCBuildConfiguration; buildSettings = {PRODUCT_BUNDLE_IDENTIFIER = fr.lequartheuremaths.app.uitests; PRODUCT_NAME = "$(TARGET_NAME)"; GENERATE_INFOPLIST_FILE = YES; SWIFT_VERSION = 5.0; TEST_TARGET_NAME = QuartHeureMaths; TARGETED_DEVICE_FAMILY = "1,2"; CODE_SIGN_STYLE = Automatic; }; name = Debug; };
+  B0000000000000000000000B = {isa = XCBuildConfiguration; buildSettings = {PRODUCT_BUNDLE_IDENTIFIER = fr.lequartheuremaths.app.uitests; PRODUCT_NAME = "$(TARGET_NAME)"; GENERATE_INFOPLIST_FILE = YES; SWIFT_VERSION = 5.0; TEST_TARGET_NAME = QuartHeureMaths; TARGETED_DEVICE_FAMILY = "1,2"; CODE_SIGN_STYLE = Automatic; }; name = Release; };
+  B0000000000000000000000C = {isa = PBXBuildFile; fileRef = B00000000000000000000009; };
+  B0000000000000000000000D = {isa = PBXContainerItemProxy; containerPortal = A00000000000000000000001; proxyType = 1; remoteGlobalIDString = A00000000000000000000002; remoteInfo = QuartHeureMaths; };
+
+  A00000000000000000000001 = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 1600; TargetAttributes = {A00000000000000000000002 = {CreatedOnToolsVersion = 16.0; }; }; }; buildConfigurationList = A00000000000000000000003; compatibilityVersion = "Xcode 14.0"; developmentRegion = fr; hasScannedForEncodings = 0; knownRegions = (fr, en, Base); mainGroup = A00000000000000000000004; productRefGroup = A00000000000000000000005; projectDirPath = ""; projectRoot = ""; targets = (A00000000000000000000002, B00000000000000000000001); };
   A00000000000000000000002 = {isa = PBXNativeTarget; buildConfigurationList = A00000000000000000000006; buildPhases = (A00000000000000000000007, A00000000000000000000008, A00000000000000000000009); buildRules = (); dependencies = (); name = QuartHeureMaths; productName = QuartHeureMaths; productReference = A0000000000000000000000A; productType = "com.apple.product-type.application"; };
-  A00000000000000000000004 = {isa = PBXGroup; children = (A0000000000000000000000B, A00000000000000000000014, A00000000000000000000005); sourceTree = "<group>"; };
-  A00000000000000000000005 = {isa = PBXGroup; children = (A0000000000000000000000A); name = Products; sourceTree = "<group>"; };
+  A00000000000000000000004 = {isa = PBXGroup; children = (A0000000000000000000000B, A00000000000000000000014, B00000000000000000000002, A00000000000000000000005); sourceTree = "<group>"; };
+  A00000000000000000000005 = {isa = PBXGroup; children = (A0000000000000000000000A, B00000000000000000000003); name = Products; sourceTree = "<group>"; };
   A0000000000000000000000B = {isa = PBXGroup; children = (A0000000000000000000000C, A0000000000000000000000D, A00000000000000000000016); path = QuartHeureMaths; sourceTree = "<group>"; };
   A00000000000000000000014 = {isa = PBXFileReference; lastKnownFileType = folder; path = Content; sourceTree = "<group>"; };
   A00000000000000000000015 = {isa = PBXBuildFile; fileRef = A00000000000000000000014; };
