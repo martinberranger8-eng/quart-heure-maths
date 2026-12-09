@@ -277,10 +277,47 @@ func plainNumber(_ input: String) -> Double? {
     guard clean.range(of: "^[+-]?[0-9]+(\\.[0-9]+)?$", options: .regularExpression) != nil else { return nil }
     return Double(clean)
 }
+struct CompletionField { let index: Int; let answer: String; let choices: [String] }
+struct CompletionPiece { let text: String; let field: CompletionField? }
+func completionPieces(_ body: String) -> [CompletionPiece]? {
+    guard !body.contains("|") else { return nil }
+    let regex = try! NSRegularExpression(pattern: "\\[([^\\[\\]]+)\\]")
+    let whole = body as NSString
+    let matches = regex.matches(in: body, range: NSRange(location: 0, length: whole.length))
+    guard !matches.isEmpty else { return nil }
+    var pieces: [CompletionPiece] = []; var offset = 0; var fieldIndex = 0
+    for match in matches {
+        let prefix = whole.substring(with: NSRange(location: offset, length: match.range.location - offset))
+        if prefix.contains("[") || prefix.contains("]") { return nil }
+        if !prefix.isEmpty { pieces.append(CompletionPiece(text: prefix, field: nil)) }
+        let raw = whole.substring(with: match.range(at: 1)).trimmingCharacters(in: .whitespacesAndNewlines)
+        var choiceValues: [String] = []; var answer = raw
+        if raw.contains(";") {
+            let parts = raw.components(separatedBy: ";").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            let marked = parts.filter { $0.hasPrefix("*") }
+            guard marked.count == 1, parts.allSatisfy({ !$0.isEmpty }) else { return nil }
+            answer = String(marked[0].dropFirst()).trimmingCharacters(in: .whitespacesAndNewlines)
+            choiceValues = parts.map { ($0.hasPrefix("*") ? String($0.dropFirst()) : $0).trimmingCharacters(in: .whitespacesAndNewlines) }
+            guard !answer.isEmpty, !choiceValues.contains(""), Set(choiceValues).count == choiceValues.count else { return nil }
+        } else if plainNumber(raw) == nil && raw.range(of: "^[A-Za-zÀ-ÿœŒ '’\\u00A0-]{5,}$", options: .regularExpression) == nil { return nil }
+        pieces.append(CompletionPiece(text: "", field: CompletionField(index: fieldIndex, answer: answer, choices: choiceValues)))
+        fieldIndex += 1; offset = match.range.location + match.range.length
+    }
+    let tail = whole.substring(from: offset)
+    guard !tail.contains("[") && !tail.contains("]") else { return nil }
+    if !tail.isEmpty { pieces.append(CompletionPiece(text: tail, field: nil)) }
+    return pieces
+}
+func completionEqual(_ actual: String, _ expected: String) -> Bool {
+    if let expectedNumber = plainNumber(expected) { return plainNumber(actual).map { abs($0 - expectedNumber) <= 1e-9 } ?? false }
+    return actual.trimmingCharacters(in: .whitespacesAndNewlines).folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR")) == expected.trimmingCharacters(in: .whitespacesAndNewlines).folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR"))
+}
 func supportedExercise(_ e: Exercise) -> Bool {
     guard e.variables.isEmpty, e.image.isEmpty, e.figure.isEmpty else { return false }
     let fields = [e.enonce, e.reponse, e.choix, e.aide, e.correction]
-    guard !fields.contains(where: { $0.contains("{") || $0.contains("<") || $0.contains("$") || $0.contains("[") }) else { return false }
+    guard !fields.contains(where: { $0.contains("{") || $0.contains("<") || $0.contains("$") || $0.contains("\\") }) else { return false }
+    if e.type.lowercased() == "completer" { return completionPieces(e.choix) != nil }
+    guard !fields.contains(where: { $0.contains("[") }) else { return false }
     let choices = e.choix.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
     let answers = e.reponse.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
     switch e.type.lowercased() {
@@ -361,14 +398,17 @@ struct NativeExerciseView: View {
     @State private var selected: Set<String> = []
     @State private var answers: [Int: Bool] = [:]
     @State private var number = ""
+    @State private var completed: [Int: String] = [:]
     @State private var checked = false
     @State private var wasCorrect = false
     @State private var hint = false
     private var kind: String { exercise.type.lowercased() }
     private var choices: [String] { exercise.choix.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty } }
     private var expected: [String] { exercise.reponse.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty } }
+    private var completionFields: [CompletionField] { (completionPieces(exercise.choix) ?? []).compactMap(\.field) }
     private var canVerify: Bool {
         switch kind {
+        case "completer": return !completionFields.isEmpty && completionFields.allSatisfy { !(completed[$0.index] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         case "nombre": return plainNumber(number) != nil
         case "vrai-faux": return answers.count == choices.count
         default: return !selected.isEmpty
@@ -376,6 +416,7 @@ struct NativeExerciseView: View {
     }
     private func isCorrect() -> Bool {
         switch kind {
+        case "completer": return completionFields.allSatisfy { completionEqual(completed[$0.index] ?? "", $0.answer) }
         case "nombre": guard let a = plainNumber(number), let b = plainNumber(exercise.reponse) else { return false }; return abs(a - b) <= (plainNumber(exercise.tolerance) ?? 0) + 1e-9
         case "vrai-faux": return choices.indices.allSatisfy { answers[$0] == expected[$0].uppercased().hasPrefix("V") }
         default: return selected == Set(expected)
@@ -385,7 +426,20 @@ struct NativeExerciseView: View {
         Form {
             Section { Text(exercise.enonce).font(.headline) }
             Section("Ta réponse") {
-                if kind == "nombre" {
+                if kind == "completer" {
+                    ForEach(Array((completionPieces(exercise.choix) ?? []).enumerated()), id: \.offset) { _, piece in
+                        if let field = piece.field {
+                            if field.choices.isEmpty {
+                                TextField("Réponse", text: Binding(get: { completed[field.index] ?? "" }, set: { completed[field.index] = $0; checked = false }))
+                            } else {
+                                Picker("Choisir", selection: Binding(get: { completed[field.index] ?? "" }, set: { completed[field.index] = $0; checked = false })) {
+                                    Text("Choisir…").tag("")
+                                    ForEach(field.choices, id: \.self) { choice in Text(choice).tag(choice) }
+                                }
+                            }
+                        } else { Text(piece.text) }
+                    }
+                } else if kind == "nombre" {
                     TextField("Réponse", text: $number).keyboardType(.numbersAndPunctuation).onChange(of: number) { _ in checked = false }
                 } else if kind == "vrai-faux" {
                     ForEach(Array(choices.enumerated()), id: \.offset) { index, choice in

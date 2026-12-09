@@ -84,10 +84,46 @@ private fun plainNumber(input: String): Double? {
         .replace(Regex("°C?$"), "").replace("−", "-").replace("–", "-").replace(",", ".")
     return clean.takeIf { it.matches(Regex("[+-]?[0-9]+(\\.[0-9]+)?")) }?.toDoubleOrNull()
 }
+private data class CompletionField(val index: Int, val answer: String, val choices: List<String>)
+private data class CompletionPiece(val text: String = "", val field: CompletionField? = null)
+private fun completionPieces(body: String): List<CompletionPiece>? {
+    if ('|' in body) return null
+    val regex = Regex("\\[([^\\[\\]]+)\\]")
+    val matches = regex.findAll(body).toList(); if (matches.isEmpty()) return null
+    val pieces = mutableListOf<CompletionPiece>(); var offset = 0; var index = 0
+    for (match in matches) {
+        val prefix = body.substring(offset, match.range.first)
+        if ('[' in prefix || ']' in prefix) return null
+        if (prefix.isNotEmpty()) pieces += CompletionPiece(text = prefix)
+        val raw = match.groupValues[1].trim()
+        var answer = raw; var options = emptyList<String>()
+        if (';' in raw) {
+            val parts = raw.split(";").map { it.trim() }
+            val marked = parts.filter { it.startsWith("*") }
+            if (marked.size != 1 || parts.any { it.isEmpty() }) return null
+            answer = marked[0].drop(1).trim()
+            options = parts.map { (if (it.startsWith("*")) it.drop(1) else it).trim() }
+            if (answer.isEmpty() || options.any { it.isEmpty() } || options.size != options.toSet().size) return null
+        } else if (plainNumber(raw) == null && !raw.matches(Regex("[A-Za-zÀ-ÿœŒ '’\\u00A0-]{5,}"))) return null
+        pieces += CompletionPiece(field = CompletionField(index++, answer, options)); offset = match.range.last + 1
+    }
+    val tail = body.substring(offset)
+    if ('[' in tail || ']' in tail) return null
+    if (tail.isNotEmpty()) pieces += CompletionPiece(text = tail)
+    return pieces
+}
+private fun completionEqual(actual: String, expected: String): Boolean {
+    val expectedNumber = plainNumber(expected)
+    if (expectedNumber != null) return plainNumber(actual)?.let { kotlin.math.abs(it - expectedNumber) <= 1e-9 } ?: false
+    fun normalized(x: String) = Normalizer.normalize(x.trim().lowercase(Locale.ROOT), Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
+    return normalized(actual) == normalized(expected)
+}
 private fun isSupportedExercise(e: Exercise): Boolean {
     if (e.variables.isNotEmpty() || e.image.isNotEmpty() || e.figure.isNotEmpty()) return false
     val fields = listOf(e.prompt, e.answer, e.choices, e.hint, e.correction)
-    if (fields.any { f -> listOf("{", "<", "\$", "[").any { f.contains(it) } }) return false
+    if (fields.any { f -> listOf("{", "<", "\$", "\\").any { f.contains(it) } }) return false
+    if (e.type.equals("completer", true)) return completionPieces(e.choices) != null
+    if (fields.any { "[" in it }) return false
     val choices = e.choices.split("|").map { it.trim() }.filter { it.isNotEmpty() }
     val answers = e.answer.split("|").map { it.trim() }.filter { it.isNotEmpty() }
     return when (e.type.lowercase(Locale.ROOT)) {
@@ -291,15 +327,28 @@ class MainActivity : ComponentActivity() {
     var selected by remember(exercise) { mutableStateOf(setOf<String>()) }
     val answers = remember(exercise) { mutableStateMapOf<Int, Boolean>() }
     var number by remember(exercise) { mutableStateOf("") }
+    val completed = remember(exercise) { mutableStateMapOf<Int, String>() }
     var checked by remember(exercise) { mutableStateOf(false) }
     var wasCorrect by remember(exercise) { mutableStateOf(false) }
     var hint by remember(exercise) { mutableStateOf(false) }
     val choices = exercise.choices.split("|").map { it.trim() }.filter { it.isNotEmpty() }
     val expected = exercise.answer.split("|").map { it.trim() }.filter { it.isNotEmpty() }
-    val canVerify = when (kind) { "nombre" -> plainNumber(number) != null; "vrai-faux" -> answers.size == choices.size; else -> selected.isNotEmpty() }
+    val completionFields = completionPieces(exercise.choices)?.mapNotNull { it.field } ?: emptyList()
+    val canVerify = when (kind) { "completer" -> completionFields.isNotEmpty() && completionFields.all { !completed[it.index].isNullOrBlank() }; "nombre" -> plainNumber(number) != null; "vrai-faux" -> answers.size == choices.size; else -> selected.isNotEmpty() }
     LazyColumn(modifier = modifier, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { Text(exercise.prompt, style = MaterialTheme.typography.titleMedium) }
         when (kind) {
+            "completer" -> items(completionPieces(exercise.choices) ?: emptyList()) { piece ->
+                val field = piece.field
+                if (field == null) Text(piece.text)
+                else if (field.choices.isEmpty()) OutlinedTextField(value = completed[field.index] ?: "", onValueChange = { completed[field.index] = it; checked = false }, label = { Text("Réponse") }, singleLine = true)
+                else Column {
+                    field.choices.forEach { choice -> Row {
+                        RadioButton(selected = completed[field.index] == choice, onClick = { completed[field.index] = choice; checked = false })
+                        TextButton(onClick = { completed[field.index] = choice; checked = false }) { Text(choice) }
+                    } }
+                }
+            }
             "nombre" -> item { OutlinedTextField(value = number, onValueChange = { number = it; checked = false }, label = { Text("Réponse") }, singleLine = true) }
             "vrai-faux" -> items(choices.size) { index ->
                 Column {
@@ -321,6 +370,7 @@ class MainActivity : ComponentActivity() {
         }
         item { Button(enabled = canVerify, onClick = {
             wasCorrect = when (kind) {
+                "completer" -> completionFields.all { completionEqual(completed[it.index] ?: "", it.answer) }
                 "nombre" -> kotlin.math.abs((plainNumber(number) ?: Double.NaN) - (plainNumber(exercise.answer) ?: Double.NaN)) <= (plainNumber(exercise.tolerance) ?: 0.0) + 1e-9
                 "vrai-faux" -> choices.indices.all { answers[it] == expected[it].uppercase(Locale.ROOT).startsWith("V") }
                 else -> selected == expected.toSet()

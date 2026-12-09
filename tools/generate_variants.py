@@ -16,7 +16,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent / 'Content'
 OUT = ROOT / 'variants'
 OUT.mkdir(exist_ok=True)
 FIELDS = ('enonce', 'reponse', 'choix', 'aide', 'correction')
-TYPES = {'qcm', 'qcm-multiple', 'vrai-faux', 'nombre'}
+TYPES = {'qcm', 'qcm-multiple', 'vrai-faux', 'nombre', 'completer'}
 class Unsupported(Exception): pass
 
 def calc(expr, env):
@@ -61,8 +61,8 @@ def vars_for(defs, rng):
         else: env[name]=calc(val,env)
     return env
 
-def render(s,env):
-    if any(x in s for x in ('$', '<', '[', '\\')): raise Unsupported()
+def render(s,env, allow_brackets=False):
+    if any(x in s for x in ('$', '<', '\\')) or ('[' in s and not allow_brackets) or '[[forme' in s: raise Unsupported()
     def replace(m):
         n=calc(m.group(1),env)
         return str(n).replace('-', '−')
@@ -82,6 +82,19 @@ def valid(e):
     if kind=='qcm':return len(opts)>=2 and len(opts)==len(set(opts)) and opts.count(e['reponse'].strip())==1
     if kind=='qcm-multiple':return len(opts)>=2 and len(opts)==len(set(opts)) and bool(ans) and len(ans)==len(set(ans)) and all(a in opts for a in ans)
     if kind=='vrai-faux':return bool(opts) and len(opts)==len(ans) and all(a.upper()[0] in 'VF' for a in ans)
+    if kind=='completer':
+        body=e['choix']
+        if '|' in body or not re.search(r'\[[^\[\]]+\]',body): return False
+        matches=list(re.finditer(r'\[([^\[\]]+)\]',body))
+        remaining=re.sub(r'\[[^\[\]]+\]','',body)
+        if '[' in remaining or ']' in remaining:return False
+        for m in matches:
+            entry=m.group(1).strip()
+            if ';' in entry:
+                options=[x.strip() for x in entry.split(';')]
+                if any(not x for x in options) or sum(x.startswith('*') for x in options)!=1:return False
+            elif not numeric(entry) and not re.fullmatch(r"[A-Za-zÀ-ÿœŒ '’ -]{5,}",entry):return False
+        return True
     if kind=='nombre':return numeric(e['reponse']) and (not e['tolerance'] or (numeric(e['tolerance']) and float(e['tolerance'].replace(',','.'))>=0))
     return False
 
@@ -92,7 +105,7 @@ def variants(e):
     for _ in range(32):
         try:
             env=vars_for(e['variables'],rng)
-            out={k:render(e[k],env) for k in FIELDS}
+            out={k:render(e[k],env, allow_brackets=e['type'].lower()=='completer') for k in FIELDS}
             item=dict(e,**out); item['variables']=''
             if not valid(item): continue
             signature=json.dumps(out,sort_keys=True,ensure_ascii=False)
