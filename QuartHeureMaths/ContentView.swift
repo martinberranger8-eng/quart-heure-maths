@@ -325,10 +325,13 @@ func chapterParts(_ title: String) -> (code: String?, title: String) {
 }
 func chapterTint(_ section: String) -> Color {
     let section = canonicalChapter(section)
-    if section.contains("geometr") { return Color(red: 0.07, green: 0.55, blue: 0.64) }
-    if section.contains("mesure") { return Color(red: 0.73, green: 0.35, blue: 0.06) }
-    if section.contains("donnee") { return Color(red: 0.08, green: 0.48, blue: 0.38) }
-    return SitePalette.violet
+    return Color(uiColor: UIColor { trait in
+        let dark = trait.userInterfaceStyle == .dark
+        if section.contains("geometr") { return dark ? UIColor(red: 0.44, green: 0.87, blue: 0.91, alpha: 1) : UIColor(red: 0.07, green: 0.48, blue: 0.56, alpha: 1) }
+        if section.contains("mesure") { return dark ? UIColor(red: 1.0, green: 0.75, blue: 0.40, alpha: 1) : UIColor(red: 0.66, green: 0.29, blue: 0.05, alpha: 1) }
+        if section.contains("donnee") { return dark ? UIColor(red: 0.45, green: 0.88, blue: 0.70, alpha: 1) : UIColor(red: 0.06, green: 0.42, blue: 0.32, alpha: 1) }
+        return dark ? UIColor(red: 0.77, green: 0.69, blue: 1, alpha: 1) : UIColor(red: 109/255, green: 40/255, blue: 217/255, alpha: 1)
+    })
 }
 func levelName(_ id: String) -> String { Level.all.first(where: { $0.id == id })?.name ?? id }
 
@@ -428,7 +431,7 @@ struct LevelView: View {
         return Button { selectedSection = section } label: {
             HStack(spacing: 6) { Text(title); Text("\(count)").opacity(0.75) }
                 .font(.subheadline.weight(.semibold)).padding(.horizontal, 14).padding(.vertical, 10)
-                .foregroundStyle(selected ? Color.white : SitePalette.indigo)
+                .foregroundStyle(selected ? Color(uiColor: .systemBackground) : SitePalette.indigo)
                 .background(selected ? SitePalette.indigo : SitePalette.card, in: Capsule())
         }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -496,7 +499,7 @@ struct ChapterView: View {
                         .font(.caption.weight(.semibold)).foregroundStyle(.white)
                         .padding(.horizontal, 12).padding(.vertical, 8).background(Color.white.opacity(0.13), in: Capsule())
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(22)
-                    .background(LinearGradient(colors: [Color(red: 39/255, green: 35/255, blue: 125/255), tint], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 26))
+                    .background(LinearGradient(colors: [Color(red: 39/255, green: 35/255, blue: 125/255), Color(red: 91/255, green: 62/255, blue: 190/255)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 26))
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Les notions du chapitre").font(.title3.bold())
@@ -511,7 +514,7 @@ struct ChapterView: View {
                             TopicExerciseView(topic: topic.label, files: matchingFiles)
                         } label: {
                             HStack(alignment: .center, spacing: 14) {
-                                Text("\(index + 1)").font(.headline.bold()).foregroundStyle(.white)
+                                Text("\(index + 1)").font(.headline.bold()).foregroundStyle(Color(uiColor: .systemBackground))
                                     .frame(width: 42, height: 42).background(tint, in: RoundedRectangle(cornerRadius: 13))
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(topic.label).font(.headline).foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true)
@@ -732,8 +735,8 @@ struct TopicExerciseView: View {
                         let state = progress.records[exercise.source + "|" + exercise.identity]
                         NavigationLink { NativeExerciseView(record: exercise) } label: {
                             HStack(spacing: 13) {
-                                Text("\(index + 1)").font(.headline.bold()).foregroundStyle(SitePalette.violet)
-                                    .frame(width: 44, height: 44).background(SitePalette.violet.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
+                                Text("\(index + 1)").font(.headline.bold()).foregroundStyle(SitePalette.indigo)
+                                    .frame(width: 44, height: 44).background(SitePalette.indigo.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text("Exercice \(index + 1)").font(.headline).foregroundStyle(.primary)
                                     Text(state?.solved == true ? "Réussi" : (state?.attempts ?? 0) > 0 ? "Déjà essayé" : "À découvrir")
@@ -1054,11 +1057,20 @@ struct DesignPreviewView: View {
                         ChapterView(chapter: chapter, exerciseFiles: catalog.exerciseFiles)
                     case "topic":
                         TopicExerciseView(topic: chapter.sousParties[0].label, files: catalog.exerciseFiles.filter { $0.niveau == chapter.niveau && canonicalChapter($0.chapitre) == canonicalChapter(chapter.chapitre) })
+                    case "exercise":
+                        if let record = sampleExercise() { NativeExerciseView(record: record) } else { Text("Exercice indisponible") }
                     default: SiteHomeView(catalog: catalog)
                     }
                 } else { ProgressView() }
             }
         }.environmentObject(progress).tint(SitePalette.indigo).task { await catalog.load() }
+    }
+    private func sampleExercise() -> ExerciseRecord? {
+        guard let url = Bundle.main.url(forResource: "6e-n1-nombres-entiers", withExtension: "json", subdirectory: "Content/exercices"),
+              let data = try? Data(contentsOf: url),
+              let document = try? JSONDecoder().decode(ExerciseDocument.self, from: data),
+              let exercise = document.exercices.first(where: { supportedExercise($0) }) else { return nil }
+        return ExerciseRecord(exercise: exercise, source: "preview", identity: "sample", alternatives: [])
     }
 }
 #endif
