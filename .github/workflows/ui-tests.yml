@@ -23,5 +23,28 @@ jobs:
           print(runtime,device['name'],device['udid'])
           with open(os.environ['GITHUB_ENV'],'a') as out: out.write('SIMULATOR_ID='+device['udid']+'\n')
           PY
-      - name: Tester onglets, thème, fenêtres et navigation
-        run: xcodebuild -project QuartHeureMaths.xcodeproj -scheme QuartHeureMathsUI -configuration Debug -destination "platform=iOS Simulator,id=$SIMULATOR_ID" CODE_SIGNING_ALLOWED=NO test
+      - name: Démarrer le simulateur en clair
+        run: |
+          xcrun simctl boot "$SIMULATOR_ID" || true
+          xcrun simctl bootstatus "$SIMULATOR_ID" -b
+          xcrun simctl ui "$SIMULATOR_ID" appearance light
+      - name: Tester les changements de thème, onglets et fenêtres
+        run: xcodebuild -project QuartHeureMaths.xcodeproj -scheme QuartHeureMathsUI -configuration Debug -destination "platform=iOS Simulator,id=$SIMULATOR_ID" -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/theme-light.xcresult" -only-testing:QuartHeureMathsUITests/NavigationUITests/testTabsSettingsAndLegalSheets CODE_SIGNING_ALLOWED=NO test
+      - name: Tester automatique avec le système sombre
+        run: |
+          xcrun simctl ui "$SIMULATOR_ID" appearance dark
+          xcodebuild -project QuartHeureMaths.xcodeproj -scheme QuartHeureMathsUI -configuration Debug -destination "platform=iOS Simulator,id=$SIMULATOR_ID" -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/theme-dark.xcresult" -only-testing:QuartHeureMathsUITests/NavigationUITests/testAutomaticFollowsDarkSystem CODE_SIGNING_ALLOWED=NO test
+      - name: Exporter les captures des tests
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/theme-captures"
+          for result in "$RUNNER_TEMP/theme-light.xcresult" "$RUNNER_TEMP/theme-dark.xcresult"; do
+            if [ -d "$result" ]; then xcrun xcresulttool export attachments --path "$result" --output-path "$RUNNER_TEMP/theme-captures/$(basename "$result")" || true; fi
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Captures-tests-theme-iOS
+          path: ${{ runner.temp }}/theme-captures/
+          if-no-files-found: ignore
+          retention-days: 3

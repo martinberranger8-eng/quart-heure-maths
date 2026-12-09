@@ -95,16 +95,44 @@ struct GlassHero: ViewModifier {
     }
 }
 
+// Shared across the UIKit tab controller and all SwiftUI hosting controllers.
+@MainActor final class AppearanceController: ObservableObject {
+    @Published private(set) var selection: String
+    private let key = "appearance.theme"
+    init() {
+        let saved = UserDefaults.standard.string(forKey: "appearance.theme") ?? "automatic"
+        selection = ["automatic", "light", "dark"].contains(saved) ? saved : "automatic"
+    }
+    func select(_ value: String) {
+        guard ["automatic", "light", "dark"].contains(value) else { return }
+        UserDefaults.standard.set(value, forKey: key)
+        selection = value
+    }
+    var scheme: ColorScheme? {
+        switch selection { case "light": return .light; case "dark": return .dark; default: return nil }
+    }
+    var uiStyle: UIUserInterfaceStyle {
+        switch selection { case "light": return .light; case "dark": return .dark; default: return .unspecified }
+    }
+}
+struct ThemedTabRoot<Content: View>: View {
+    @ObservedObject var appearance: AppearanceController
+    let content: Content
+    var body: some View {
+        content.environmentObject(appearance).preferredColorScheme(appearance.scheme)
+    }
+}
+
 // Native UIKit tab bar, as in Note's: iOS 26 supplies the system Liquid Glass;
 // iOS 16–25 use the platform's standard translucent tab bar.
 struct ContentView: View {
     @StateObject private var catalog = Catalog()
     @StateObject private var progress = LocalProgress()
     @State private var selectedTab: Int
-    @AppStorage("appearance.theme") private var theme = "automatic"
+    @StateObject private var appearance = AppearanceController()
     init(initialTab: Int = 0) { _selectedTab = State(initialValue: initialTab) }
     var body: some View {
-        NativeMathTabShell(selectedTab: $selectedTab, catalog: catalog, progress: progress, theme: theme)
+        NativeMathTabShell(selectedTab: $selectedTab, catalog: catalog, progress: progress, appearance: appearance)
             .ignoresSafeArea()
             .task { await catalog.load() }
     }
@@ -113,14 +141,14 @@ struct NativeMathTabShell: UIViewControllerRepresentable {
     @Binding var selectedTab: Int
     let catalog: Catalog
     let progress: LocalProgress
-    let theme: String
+    @ObservedObject var appearance: AppearanceController
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
     func makeUIViewController(context: Context) -> UITabBarController {
         let controller = UITabBarController()
         controller.delegate = context.coordinator
-        let home = UIHostingController(rootView: AnyView(HomeTabView(catalog: catalog).environmentObject(progress)))
-        let space = UIHostingController(rootView: AnyView(MySpaceView().environmentObject(progress)))
-        let settings = UIHostingController(rootView: AnyView(SettingsView().environmentObject(progress)))
+        let home = UIHostingController(rootView: AnyView(ThemedTabRoot(appearance: appearance, content: HomeTabView(catalog: catalog).environmentObject(progress))))
+        let space = UIHostingController(rootView: AnyView(ThemedTabRoot(appearance: appearance, content: MySpaceView().environmentObject(progress))))
+        let settings = UIHostingController(rootView: AnyView(ThemedTabRoot(appearance: appearance, content: SettingsView().environmentObject(progress))))
         home.tabBarItem = UITabBarItem(title: "Accueil", image: UIImage(systemName: "house"), selectedImage: UIImage(systemName: "house.fill"))
         space.tabBarItem = UITabBarItem(title: "Mon espace", image: UIImage(systemName: "person.crop.circle"), selectedImage: UIImage(systemName: "person.crop.circle.fill"))
         settings.tabBarItem = UITabBarItem(title: "Réglages", image: UIImage(systemName: "gearshape"), selectedImage: UIImage(systemName: "gearshape.fill"))
@@ -154,8 +182,13 @@ struct NativeMathTabShell: UIViewControllerRepresentable {
         updateAppearance(controller)
     }
     private func updateAppearance(_ controller: UITabBarController) {
-        let style: UIUserInterfaceStyle = theme == "light" ? .light : theme == "dark" ? .dark : .unspecified
+        let style = appearance.uiStyle
         if controller.overrideUserInterfaceStyle != style { controller.overrideUserInterfaceStyle = style }
+        // UIHostingController instances have independent SwiftUI environments. Keep the
+        // system bar, each tab, and any presented controller on the same selected style.
+        for child in controller.viewControllers ?? [] where child.overrideUserInterfaceStyle != style {
+            child.overrideUserInterfaceStyle = style
+        }
     }
     final class Coordinator: NSObject, UITabBarControllerDelegate {
         var parent: NativeMathTabShell
@@ -321,7 +354,7 @@ struct ChapterCardContents: View {
 
 enum LegalPage: String, Identifiable { case mentions, privacy; var id: String { rawValue } }
 struct SettingsView: View {
-    @AppStorage("appearance.theme") private var theme = "automatic"
+    @EnvironmentObject private var appearance: AppearanceController
     @State private var legalPage: LegalPage?
     var body: some View {
         NavigationStack {
@@ -354,18 +387,18 @@ struct SettingsView: View {
                 }.frame(maxWidth: 700).padding(16).padding(.bottom, 22)
             }.background(SiteBackground())
             .navigationTitle("Réglages").navigationBarTitleDisplayMode(.inline)
-            .sheet(item: $legalPage) { page in LegalInfoView(page: page) }
+            .sheet(item: $legalPage) { page in LegalInfoView(page: page).preferredColorScheme(appearance.scheme) }
         }.tint(SitePalette.indigo)
     }
     private func themeRow(_ title: String, detail: String, icon: String, value: String) -> some View {
-        Button { theme = value } label: {
+        Button { appearance.select(value) } label: {
             HStack(spacing: 12) {
                 Image(systemName: icon).foregroundStyle(SitePalette.indigo).frame(width: 38, height: 38).background(SitePalette.indigo.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
                 VStack(alignment: .leading, spacing: 2) { Text(title).font(.subheadline.bold()).foregroundStyle(.primary); Text(detail).font(.caption).foregroundStyle(.secondary) }
                 Spacer()
-                Image(systemName: theme == value ? "checkmark.circle.fill" : "circle").foregroundStyle(theme == value ? SitePalette.indigo : Color.secondary)
+                Image(systemName: appearance.selection == value ? "checkmark.circle.fill" : "circle").foregroundStyle(appearance.selection == value ? SitePalette.indigo : Color.secondary)
             }.padding(.vertical, 9).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityAddTraits(theme == value ? .isSelected : []).accessibilityIdentifier("theme.\(value)")
+        }.buttonStyle(.plain).accessibilityAddTraits(appearance.selection == value ? .isSelected : []).accessibilityIdentifier("theme.\(value)")
     }
     private func settingsRow(_ title: String, detail: String?, icon: String, external: Bool) -> some View {
         HStack(spacing: 12) {
@@ -1293,6 +1326,7 @@ struct DesignPreviewView: View {
     let screen: String
     @StateObject private var catalog = Catalog()
     @StateObject private var progress = LocalProgress()
+    @StateObject private var appearance = AppearanceController()
     var body: some View {
         NavigationStack {
             Group {
@@ -1316,7 +1350,7 @@ struct DesignPreviewView: View {
                     }
                 } else { ProgressView() }
             }
-        }.environmentObject(progress).tint(SitePalette.indigo).task { await catalog.load() }
+        }.environmentObject(progress).environmentObject(appearance).tint(SitePalette.indigo).task { await catalog.load() }
     }
     private func sampleCourse() -> Exercise? {
         guard let url = Bundle.main.url(forResource: "6e-n1-nombres-entiers", withExtension: "json", subdirectory: "Content/exercices"),
