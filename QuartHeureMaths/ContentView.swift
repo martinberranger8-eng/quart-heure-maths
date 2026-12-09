@@ -463,6 +463,16 @@ struct NativeExerciseView: View {
         default: return selected == Set(expected)
         }
     }
+    private var correctionText: String {
+        if !exercise.correction.isEmpty { return exercise.correction }
+        switch kind {
+        case "completer": return "Réponses : " + completionFields.map(\.answer).joined(separator: " · ")
+        case "ordre": return choices.enumerated().map { "\($0.offset + 1). \($0.element)" }.joined(separator: "\n")
+        case "associer": return pairs.map { $0[0] + " → " + $0[1] }.joined(separator: "\n")
+        case "vrai-faux": return zip(choices, expected).map { $0 + " : " + $1 }.joined(separator: "\n")
+        default: return "Réponse : " + exercise.reponse
+        }
+    }
     var body: some View {
         Form {
             Section {
@@ -530,7 +540,7 @@ struct NativeExerciseView: View {
             }
             if checked {
                 Section(wasCorrect ? "Bonne réponse" : "Ce n’est pas encore ça") {
-                    Text(exercise.correction.isEmpty ? "Réponse : \(exercise.reponse)" : exercise.correction)
+                    Text(correctionText)
                 }
             }
             if !exercise.aide.isEmpty {

@@ -367,6 +367,15 @@ class MainActivity : ComponentActivity() {
     val expected = current.answer.split("|").map { it.trim() }.filter { it.isNotEmpty() }
     val pairs = choices.map { it.replace("→", "->").split("->").map(String::trim) }
     val completionFields = completionPieces(current.choices)?.mapNotNull { it.field } ?: emptyList()
+    val correctionText = current.correction.ifEmpty {
+        when (kind) {
+            "completer" -> "Réponses : " + completionFields.joinToString(" · ") { it.answer }
+            "ordre" -> choices.mapIndexed { index, choice -> "${index + 1}. $choice" }.joinToString("\n")
+            "associer" -> pairs.joinToString("\n") { "${it[0]} → ${it[1]}" }
+            "vrai-faux" -> choices.zip(expected).joinToString("\n") { "${it.first} : ${it.second}" }
+            else -> "Réponse : ${current.answer}"
+        }
+    }
     val canVerify = when (kind) { "ordre" -> arranged.size == choices.size; "associer" -> matches.size == pairs.size && pairs.indices.all { !matches[it].isNullOrEmpty() }; "completer" -> completionFields.isNotEmpty() && completionFields.all { !completed[it.index].isNullOrBlank() }; "nombre" -> plainNumber(number) != null; "vrai-faux" -> answers.size == choices.size; else -> selected.isNotEmpty() }
     LazyColumn(modifier = modifier, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (illustration != null) item { Image(illustration, "Illustration de l’exercice", modifier = Modifier.fillMaxWidth().heightIn(max = 350.dp), contentScale = ContentScale.Fit) }
@@ -432,7 +441,7 @@ class MainActivity : ComponentActivity() {
         }) { Text("Vérifier") } }
         if (checked) item {
             Text(if (wasCorrect) "Bonne réponse" else "Ce n’est pas encore ça", style = MaterialTheme.typography.titleMedium)
-            Text(current.correction.ifEmpty { "Réponse : ${current.answer}" })
+            Text(correctionText)
         }
         if (current.hint.isNotEmpty()) item {
             TextButton(onClick = { hint = !hint }) { Text(if (hint) "Masquer le coup de pouce" else "Coup de pouce") }
