@@ -85,6 +85,16 @@ struct Level: Identifiable, Hashable {
     ]
 }
 
+struct GlassHero: ViewModifier {
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular, in: .rect(cornerRadius: 26))
+        } else {
+            content.background(.regularMaterial, in: RoundedRectangle(cornerRadius: 26))
+        }
+    }
+}
+
 struct ContentView: View {
     @StateObject private var catalog = Catalog()
     @StateObject private var progress = LocalProgress()
@@ -118,7 +128,7 @@ struct ContentView: View {
                             }
                             .padding(20)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 26))
+                            .modifier(GlassHero())
                             Text("Choisis ton niveau").font(.title2.bold())
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 165), spacing: 12)], spacing: 12) {
                                 ForEach(Level.all) { level in
