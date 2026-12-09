@@ -287,7 +287,21 @@ func plainNumber(_ input: String) -> Double? {
     guard clean.range(of: "^[+-]?[0-9]+(\\.[0-9]+)?$", options: .regularExpression) != nil else { return nil }
     return Double(clean)
 }
-struct CompletionField { let index: Int; let answer: String; let choices: [String] }
+func fractionParts(_ input: String) -> (Int64, Int64)? {
+    let raw = input.replacingOccurrences(of: "−", with: "-").trimmingCharacters(in: .whitespacesAndNewlines)
+    let pieces = raw.components(separatedBy: "/").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+    guard pieces.count == 2,
+          pieces.allSatisfy({ $0.range(of: "^[+-]?[0-9]{1,10}$", options: .regularExpression) != nil }),
+          let n = Int64(pieces[0]), let d = Int64(pieces[1]),
+          abs(n) <= 1_000_000_000, abs(d) <= 1_000_000_000, d != 0 else { return nil }
+    return (n, d)
+}
+func fractionAnswer(_ raw: String) -> String? {
+    let parts = raw.components(separatedBy: ":")
+    guard parts.count == 2, parts[0].trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "f", fractionParts(parts[1]) != nil else { return nil }
+    return parts[1].trimmingCharacters(in: .whitespacesAndNewlines)
+}
+struct CompletionField { let index: Int; let answer: String; let choices: [String]; let fraction: Bool }
 struct CompletionPiece { let text: String; let field: CompletionField? }
 func completionPieces(_ body: String) -> [CompletionPiece]? {
     guard !body.contains("|") else { return nil }
@@ -301,8 +315,9 @@ func completionPieces(_ body: String) -> [CompletionPiece]? {
         if prefix.contains("[") || prefix.contains("]") { return nil }
         if !prefix.isEmpty { pieces.append(CompletionPiece(text: prefix, field: nil)) }
         let raw = whole.substring(with: match.range(at: 1)).trimmingCharacters(in: .whitespacesAndNewlines)
-        var choiceValues: [String] = []; var answer = raw
-        if raw.contains(";") {
+        var choiceValues: [String] = []; var answer = raw; var isFraction = false
+        if let fraction = fractionAnswer(raw) { answer = fraction; isFraction = true }
+        else if raw.contains(";") {
             let parts = raw.components(separatedBy: ";").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             let marked = parts.filter { $0.hasPrefix("*") }
             guard marked.count == 1, parts.allSatisfy({ !$0.isEmpty }) else { return nil }
@@ -310,7 +325,7 @@ func completionPieces(_ body: String) -> [CompletionPiece]? {
             choiceValues = parts.map { ($0.hasPrefix("*") ? String($0.dropFirst()) : $0).trimmingCharacters(in: .whitespacesAndNewlines) }
             guard !answer.isEmpty, !choiceValues.contains(""), Set(choiceValues).count == choiceValues.count else { return nil }
         } else if plainNumber(raw) == nil && raw.range(of: "^[A-Za-zÀ-ÿœŒ '’\\u00A0-]{5,}$", options: .regularExpression) == nil { return nil }
-        pieces.append(CompletionPiece(text: "", field: CompletionField(index: fieldIndex, answer: answer, choices: choiceValues)))
+        pieces.append(CompletionPiece(text: "", field: CompletionField(index: fieldIndex, answer: answer, choices: choiceValues, fraction: isFraction)))
         fieldIndex += 1; offset = match.range.location + match.range.length
     }
     let tail = whole.substring(from: offset)
@@ -318,7 +333,11 @@ func completionPieces(_ body: String) -> [CompletionPiece]? {
     if !tail.isEmpty { pieces.append(CompletionPiece(text: tail, field: nil)) }
     return pieces
 }
-func completionEqual(_ actual: String, _ expected: String) -> Bool {
+func completionEqual(_ actual: String, _ expected: String, fraction: Bool = false) -> Bool {
+    if fraction {
+        guard let (n, d) = fractionParts(actual), let (en, ed) = fractionParts(expected) else { return false }
+        return abs(n) == abs(en) && n * ed == en * d
+    }
     if let expectedNumber = plainNumber(expected) { return plainNumber(actual).map { abs($0 - expectedNumber) <= 1e-9 } ?? false }
     return actual.trimmingCharacters(in: .whitespacesAndNewlines).folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR")) == expected.trimmingCharacters(in: .whitespacesAndNewlines).folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR"))
 }
@@ -457,7 +476,7 @@ struct NativeExerciseView: View {
         switch kind {
         case "ordre": return arranged == choices
         case "associer": return pairs.indices.allSatisfy { matches[$0] == pairs[$0][1] }
-        case "completer": return completionFields.allSatisfy { completionEqual(completed[$0.index] ?? "", $0.answer) }
+        case "completer": return completionFields.allSatisfy { completionEqual(completed[$0.index] ?? "", $0.answer, fraction: $0.fraction) }
         case "nombre": guard let a = plainNumber(number), let b = plainNumber(exercise.reponse) else { return false }; return abs(a - b) <= (plainNumber(exercise.tolerance) ?? 0) + 1e-9
         case "vrai-faux": return choices.indices.allSatisfy { answers[$0] == expected[$0].uppercased().hasPrefix("V") }
         default: return selected == Set(expected)
@@ -502,7 +521,7 @@ struct NativeExerciseView: View {
                     ForEach(Array((completionPieces(exercise.choix) ?? []).enumerated()), id: \.offset) { _, piece in
                         if let field = piece.field {
                             if field.choices.isEmpty {
-                                TextField("Réponse", text: Binding(get: { completed[field.index] ?? "" }, set: { completed[field.index] = $0; checked = false }))
+                                TextField(field.fraction ? "Fraction : numérateur/dénominateur" : "Réponse", text: Binding(get: { completed[field.index] ?? "" }, set: { completed[field.index] = $0; checked = false }))
                             } else {
                                 Picker("Choisir", selection: Binding(get: { completed[field.index] ?? "" }, set: { completed[field.index] = $0; checked = false })) {
                                     Text("Choisir…").tag("")

@@ -116,6 +116,9 @@ def valid(e):
             if ';' in entry:
                 options=[x.strip() for x in entry.split(';')]
                 if any(not x for x in options) or sum(x.startswith('*') for x in options)!=1:return False
+            elif re.fullmatch(r'f\s*:\s*[−-]?\d+\s*/\s*[−-]?\d+', entry, flags=re.I):
+                numerator, denominator = re.split(r'/', entry.split(':', 1)[1])
+                if abs(int(numerator.strip().replace('−','-'))) > 1_000_000_000 or not 0 < abs(int(denominator.strip().replace('−','-'))) <= 1_000_000_000: return False
             elif not numeric(entry) and not re.fullmatch(r"[A-Za-zÀ-ÿœŒ '’ -]{5,}",entry):return False
         return True
     if kind=='nombre':return numeric(e['reponse']) and (not e['tolerance'] or (numeric(e['tolerance']) and float(e['tolerance'].replace(',','.'))>=0))

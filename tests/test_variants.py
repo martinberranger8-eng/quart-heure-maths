@@ -25,6 +25,13 @@ class VariantsTest(unittest.TestCase):
         self.assertEqual(g.render(texte, {'forme': 1}), 'a')
         self.assertEqual(g.render(texte, {'forme': 2}), 'b')
 
+    def test_cases_fraction_numerique(self):
+        exercise = {'type': 'completer', 'choix': 'Valeur : [f: −5/6]', 'reponse': ''}
+        self.assertTrue(g.valid(exercise))
+        for value in ('f: 1/0', 'f: x/2', 'f: 1000000001/1'):
+            exercise['choix'] = '[' + value + ']'
+            self.assertFalse(g.valid(exercise))
+
     def test_code_et_division_zero_refuses(self):
         for expr in ['__import__("os")', '1/0', '2**500']:
             with self.assertRaises(g.Unsupported):

@@ -102,7 +102,20 @@ private fun plainNumber(input: String): Double? {
         .replace(Regex("°C?$"), "").replace("−", "-").replace("–", "-").replace(",", ".")
     return clean.takeIf { it.matches(Regex("[+-]?[0-9]+(\\.[0-9]+)?")) }?.toDoubleOrNull()
 }
-private data class CompletionField(val index: Int, val answer: String, val choices: List<String>)
+private fun fractionParts(input: String): Pair<Long, Long>? {
+    val parts = input.replace("−", "-").trim().split("/").map(String::trim)
+    if (parts.size != 2 || parts.any { !it.matches(Regex("[+-]?[0-9]{1,10}")) }) return null
+    val n = parts[0].toLongOrNull() ?: return null
+    val d = parts[1].toLongOrNull() ?: return null
+    if (kotlin.math.abs(n) > 1_000_000_000L || kotlin.math.abs(d) > 1_000_000_000L || d == 0L) return null
+    return n to d
+}
+private fun fractionAnswer(raw: String): String? {
+    val parts = raw.split(":")
+    if (parts.size != 2 || !parts[0].trim().equals("f", true) || fractionParts(parts[1]) == null) return null
+    return parts[1].trim()
+}
+private data class CompletionField(val index: Int, val answer: String, val choices: List<String>, val fraction: Boolean)
 private data class CompletionPiece(val text: String = "", val field: CompletionField? = null)
 private fun completionPieces(body: String): List<CompletionPiece>? {
     if ('|' in body) return null
@@ -114,8 +127,10 @@ private fun completionPieces(body: String): List<CompletionPiece>? {
         if ('[' in prefix || ']' in prefix) return null
         if (prefix.isNotEmpty()) pieces += CompletionPiece(text = prefix)
         val raw = match.groupValues[1].trim()
-        var answer = raw; var options = emptyList<String>()
-        if (';' in raw) {
+        var answer = raw; var options = emptyList<String>(); var fraction = false
+        val expectedFraction = fractionAnswer(raw)
+        if (expectedFraction != null) { answer = expectedFraction; fraction = true }
+        else if (';' in raw) {
             val parts = raw.split(";").map { it.trim() }
             val marked = parts.filter { it.startsWith("*") }
             if (marked.size != 1 || parts.any { it.isEmpty() }) return null
@@ -123,14 +138,19 @@ private fun completionPieces(body: String): List<CompletionPiece>? {
             options = parts.map { (if (it.startsWith("*")) it.drop(1) else it).trim() }
             if (answer.isEmpty() || options.any { it.isEmpty() } || options.size != options.toSet().size) return null
         } else if (plainNumber(raw) == null && !raw.matches(Regex("[A-Za-zÀ-ÿœŒ '’\\u00A0-]{5,}"))) return null
-        pieces += CompletionPiece(field = CompletionField(index++, answer, options)); offset = match.range.last + 1
+        pieces += CompletionPiece(field = CompletionField(index++, answer, options, fraction)); offset = match.range.last + 1
     }
     val tail = body.substring(offset)
     if ('[' in tail || ']' in tail) return null
     if (tail.isNotEmpty()) pieces += CompletionPiece(text = tail)
     return pieces
 }
-private fun completionEqual(actual: String, expected: String): Boolean {
+private fun completionEqual(actual: String, expected: String, fraction: Boolean = false): Boolean {
+    if (fraction) {
+        val (n, d) = fractionParts(actual) ?: return false
+        val (en, ed) = fractionParts(expected) ?: return false
+        return kotlin.math.abs(n) == kotlin.math.abs(en) && n * ed == en * d
+    }
     val expectedNumber = plainNumber(expected)
     if (expectedNumber != null) return plainNumber(actual)?.let { kotlin.math.abs(it - expectedNumber) <= 1e-9 } ?: false
     fun normalized(x: String) = Normalizer.normalize(x.trim().lowercase(Locale.ROOT), Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
@@ -401,7 +421,7 @@ class MainActivity : ComponentActivity() {
             "completer" -> items(completionPieces(current.choices) ?: emptyList()) { piece ->
                 val field = piece.field
                 if (field == null) Text(piece.text)
-                else if (field.choices.isEmpty()) OutlinedTextField(value = completed[field.index] ?: "", onValueChange = { completed[field.index] = it; checked = false }, label = { Text("Réponse") }, singleLine = true)
+                else if (field.choices.isEmpty()) OutlinedTextField(value = completed[field.index] ?: "", onValueChange = { completed[field.index] = it; checked = false }, label = { Text(if (field.fraction) "Fraction : numérateur/dénominateur" else "Réponse") }, singleLine = true)
                 else Column {
                     field.choices.forEach { choice -> Row {
                         RadioButton(selected = completed[field.index] == choice, onClick = { completed[field.index] = choice; checked = false })
@@ -432,7 +452,7 @@ class MainActivity : ComponentActivity() {
             wasCorrect = when (kind) {
                 "ordre" -> arranged.toList() == choices
                 "associer" -> pairs.indices.all { matches[it] == pairs[it][1] }
-                "completer" -> completionFields.all { completionEqual(completed[it.index] ?: "", it.answer) }
+                "completer" -> completionFields.all { completionEqual(completed[it.index] ?: "", it.answer, it.fraction) }
                 "nombre" -> kotlin.math.abs((plainNumber(number) ?: Double.NaN) - (plainNumber(current.answer) ?: Double.NaN)) <= (plainNumber(current.tolerance) ?: 0.0) + 1e-9
                 "vrai-faux" -> choices.indices.all { answers[it] == expected[it].uppercase(Locale.ROOT).startsWith("V") }
                 else -> selected == expected.toSet()
