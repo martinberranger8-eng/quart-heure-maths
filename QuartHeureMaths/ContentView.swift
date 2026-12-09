@@ -469,7 +469,7 @@ struct NativeExerciseView: View {
         case "completer": return "Réponses : " + completionFields.map(\.answer).joined(separator: " · ")
         case "ordre": return choices.enumerated().map { "\($0.offset + 1). \($0.element)" }.joined(separator: "\n")
         case "associer": return pairs.map { $0[0] + " → " + $0[1] }.joined(separator: "\n")
-        case "vrai-faux": return zip(choices, expected).map { $0 + " : " + $1 }.joined(separator: "\n")
+        case "vrai-faux": return zip(choices, expected).map { pair in pair.0 + " : " + pair.1 }.joined(separator: "\n")
         default: return "Réponse : " + exercise.reponse
         }
     }
