@@ -14,20 +14,38 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.text.Normalizer
 import android.net.Uri
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import java.security.KeyStore
+import java.net.CookieHandler
+import java.net.CookieManager
+import java.net.CookiePolicy
+import java.util.Locale
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.PBEKeySpec
 
 private data class Chapter(val level: String, val section: String, val title: String, val topics: List<Topic>)
 private data class Topic(val title: String, val videos: List<String>)
@@ -104,6 +122,7 @@ private fun youtubeId(raw: String): String? {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CookieHandler.setDefault(CookieManager(null, CookiePolicy.ACCEPT_ORIGINAL_SERVER))
         setContent {
             val colors = if (isSystemInDarkTheme()) darkColorScheme(primary = Color(0xFFFFB77A)) else lightColorScheme(primary = Color(0xFF994500))
             MaterialTheme(colorScheme = colors) { MathApp() }
@@ -113,6 +132,14 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun MathApp() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var studentId by remember { mutableStateOf(StudentVault.load(context)) }
+    var showLogin by remember { mutableStateOf(false) }
+    var loginCode by remember { mutableStateOf("") }
+    var rememberStudent by remember { mutableStateOf(true) }
+    var loginBusy by remember { mutableStateOf(false) }
+    var loginError by remember { mutableStateOf<String?>(null) }
     var chapters by remember { mutableStateOf<List<Chapter>>(emptyList()) }
     var files by remember { mutableStateOf<List<ExerciseFile>>(emptyList()) }
     var topic by remember { mutableStateOf<Topic?>(null) }
@@ -128,8 +155,8 @@ class MainActivity : ComponentActivity() {
     var chapter by remember { mutableStateOf<Chapter?>(null) }
     var video by remember { mutableStateOf<String?>(null) }
     var search by remember(level) { mutableStateOf("") }
-    fun back() { when { video != null -> video = null; exercise != null -> exercise = null; topic != null -> topic = null; chapter != null -> chapter = null; level != null -> level = null } }
-    BackHandler(enabled = level != null) { back() }
+    fun back() { when { showLogin -> { showLogin = false; loginCode = "" }; video != null -> video = null; exercise != null -> exercise = null; topic != null -> topic = null; chapter != null -> chapter = null; level != null -> level = null } }
+    BackHandler(enabled = level != null || showLogin) { back() }
     LaunchedEffect(retry) {
         loading = true
         try { val catalog = fetchChapters(); chapters = catalog.chapters; files = catalog.files; error = false } catch (_: Exception) { error = true }
@@ -148,10 +175,41 @@ class MainActivity : ComponentActivity() {
         }
     }
     Scaffold(topBar = {
-        TopAppBar(title = { Text(if (video != null) "Vidéo" else if (exercise != null) "Exercice" else topic?.title ?: chapter?.title ?: level?.label ?: "Quart d’Heure Maths") },
-            navigationIcon = { if (level != null) IconButton(onClick = { back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour") } })
+        TopAppBar(title = { Text(if (showLogin) "Code élève" else if (video != null) "Vidéo" else if (exercise != null) "Exercice" else topic?.title ?: chapter?.title ?: level?.label ?: "Quart d’Heure Maths") },
+            navigationIcon = { if (level != null || showLogin) IconButton(onClick = { back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour") } },
+            actions = { if (!showLogin) IconButton(onClick = { showLogin = true }) { Icon(Icons.Default.AccountCircle, "Code élève") } })
     }) { padding ->
         when {
+            showLogin -> Column(Modifier.padding(padding).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (studentId != null) {
+                    Text("Code élève enregistré", style = MaterialTheme.typography.titleMedium)
+                    Button(onClick = {
+                        StudentVault.remove(context); studentId = null; loginCode = ""; showLogin = false
+                        scope.launch { logoutStudent() }
+                    }) { Text("Se déconnecter") }
+                } else {
+                    OutlinedTextField(value = loginCode, onValueChange = { loginCode = it }, label = { Text("Code élève") },
+                        visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Row { Checkbox(checked = rememberStudent, onCheckedChange = { rememberStudent = it }); Text("Retenir sur cet appareil", modifier = Modifier.padding(top = 12.dp)) }
+                    Button(enabled = !loginBusy && loginCode.isNotBlank(), onClick = {
+                        loginBusy = true; loginError = null
+                        val code = loginCode; val remember = rememberStudent
+                        scope.launch {
+                            try {
+                                val id = loginStudent(code)
+                                if (id == null) loginError = "Code inconnu ou expiré. Vérifie-le et réessaie."
+                                else {
+                                    if (remember) StudentVault.save(context, id) else StudentVault.remove(context)
+                                    studentId = id; loginCode = ""; showLogin = false
+                                }
+                            } catch (_: Exception) { loginError = "Connexion impossible. Vérifie le réseau et réessaie." }
+                            loginBusy = false
+                        }
+                    }) { Text(if (loginBusy) "Connexion…" else "Se connecter") }
+                    loginError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
+                Text("La synchronisation des exercices est encore en développement dans cette version de travail.", style = MaterialTheme.typography.bodySmall)
+            }
             video != null -> Column(Modifier.padding(padding).padding(16.dp)) {
                 YoutubePlayer(video!!)
                 Text("Lecteur YouTube officiel. Les vues sont comptabilisées selon les règles de YouTube.", style = MaterialTheme.typography.bodySmall)
@@ -269,4 +327,63 @@ class MainActivity : ComponentActivity() {
             if (hint) Text(exercise.hint)
         }
     }
+}
+
+private object StudentVault {
+    private const val alias = "fr.lequartheuremaths.student"
+    private const val prefs = "student_session"
+    private fun key(): SecretKey {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getKey(alias, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
+        return generator.generateKey()
+    }
+    fun save(context: Context, id: String) {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding"); cipher.init(Cipher.ENCRYPT_MODE, key())
+        val encrypted = cipher.doFinal(id.toByteArray(Charsets.UTF_8))
+        val value = Base64.encodeToString(cipher.iv + encrypted, Base64.NO_WRAP)
+        check(context.getSharedPreferences(prefs, Context.MODE_PRIVATE).edit().putString("id", value).commit())
+    }
+    fun load(context: Context): String? {
+      return try {
+        val value = context.getSharedPreferences(prefs, Context.MODE_PRIVATE).getString("id", null) ?: return null
+        val raw = Base64.decode(value, Base64.NO_WRAP); require(raw.size > 12)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, raw.copyOfRange(0, 12)))
+        String(cipher.doFinal(raw.copyOfRange(12, raw.size)), Charsets.UTF_8).takeIf { it.matches(Regex("[0-9a-f]{32}")) }
+      } catch (_: Exception) { null }
+    }
+    fun remove(context: Context) { context.getSharedPreferences(prefs, Context.MODE_PRIVATE).edit().remove("id").apply() }
+}
+private suspend fun loginStudent(rawCode: String): String? = withContext(Dispatchers.IO) {
+    val code = rawCode.uppercase(Locale.ROOT).filter { it in 'A'..'Z' || it in '0'..'9' }
+    require(code.isNotEmpty())
+    val spec = PBEKeySpec(code.toCharArray(), "lqhm-identifiant".toByteArray(Charsets.UTF_8), 150_000, 128)
+    val derived = try { SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded }
+        finally { spec.clearPassword() }
+    val id = derived.joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    val connection = URL("https://lequartheuremaths.fr/api/connexion-code.php").openConnection() as HttpURLConnection
+    connection.requestMethod = "POST"; connection.connectTimeout = 15000; connection.readTimeout = 15000
+    connection.doOutput = true; connection.setRequestProperty("Content-Type", "application/json")
+    try {
+        connection.outputStream.use { it.write(JSONObject().put("id", id).toString().toByteArray(Charsets.UTF_8)) }
+        check(connection.responseCode in 200..299)
+        val data = JSONObject(connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() })
+        if (data.optBoolean("ok", false)) id else null
+    } finally { connection.disconnect() }
+}
+
+private suspend fun logoutStudent() = withContext(Dispatchers.IO) {
+    try {
+        val connection = URL("https://lequartheuremaths.fr/api/connexion-code.php").openConnection() as HttpURLConnection
+        connection.requestMethod = "POST"; connection.connectTimeout = 10000; connection.readTimeout = 10000
+        connection.doOutput = true; connection.setRequestProperty("Content-Type", "application/json")
+        try {
+            connection.outputStream.use { it.write("{\"deconnexion\":true}".toByteArray(Charsets.UTF_8)) }
+            connection.responseCode
+        } finally { connection.disconnect() }
+    } catch (_: Exception) { /* local logout also works offline */ }
+    (CookieHandler.getDefault() as? CookieManager)?.cookieStore?.removeAll()
 }

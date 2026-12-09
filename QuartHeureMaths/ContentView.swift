@@ -1,5 +1,7 @@
 import SwiftUI
 import WebKit
+import CommonCrypto
+import Security
 
 // Catalog comes from the same publicly published data as the website.
 struct SiteData: Decodable { let videos: Videos; let exercices: [ExerciseFile] }
@@ -75,6 +77,8 @@ struct Level: Identifiable, Hashable {
 
 struct ContentView: View {
     @StateObject private var catalog = Catalog()
+    @StateObject private var session = StudentSession()
+    @State private var showingLogin = false
     var body: some View {
         NavigationStack {
             Group {
@@ -137,15 +141,20 @@ struct ContentView: View {
             }
             .navigationTitle("Quart d’Heure Maths")
             .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
+                ToolbarItemGroup(placement: .navigationBarTrailing) {
                     Button { Task { await catalog.load() } } label: {
                         Image(systemName: "arrow.clockwise")
                     }.accessibilityLabel("Actualiser le catalogue")
+                    Button { showingLogin = true } label: {
+                        Image(systemName: session.id == nil ? "person.crop.circle" : "person.crop.circle.fill")
+                    }.accessibilityLabel("Code élève")
                 }
             }
             .navigationDestination(for: Level.self) { level in LevelView(level: level, chapters: catalog.chapters.filter { $0.niveau == level.id }, exerciseFiles: catalog.exerciseFiles) }
         }
         .tint(.orange)
+        .environmentObject(session)
+        .sheet(isPresented: $showingLogin) { LoginView().environmentObject(session) }
         .task { await catalog.load() }
     }
 }
@@ -341,5 +350,105 @@ struct StaticQCMView: View {
                 Section { Button(hint ? "Masquer le coup de pouce" : "Coup de pouce") { hint.toggle() }; if hint { Text(exercise.aide) } }
             }
         }.navigationTitle("Exercice").navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+// Les identifiants dérivés sont des secrets : stockage uniquement dans le trousseau local.
+private enum StudentKeychain {
+    static let service = "fr.lequartheuremaths.student-session"
+    static func load() -> String? {
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+                                    kSecAttrAccount as String: "student", kSecReturnData as String: true,
+                                    kSecMatchLimit as String: kSecMatchLimitOne]
+        var item: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
+              let data = item as? Data, let id = String(data: data, encoding: .utf8),
+              id.range(of: "^[0-9a-f]{32}$", options: .regularExpression) != nil else { return nil }
+        return id
+    }
+    static func remove() {
+        SecItemDelete([kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: "student"] as CFDictionary)
+    }
+    static func save(_ id: String) throws {
+        remove()
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+                                    kSecAttrAccount as String: "student", kSecValueData as String: Data(id.utf8),
+                                    kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
+        guard SecItemAdd(query as CFDictionary, nil) == errSecSuccess else { throw URLError(.cannotCreateFile) }
+    }
+}
+private func studentID(_ code: String) throws -> String {
+    let bytes = Array(code.uppercased().utf8.filter { (65...90).contains($0) || (48...57).contains($0) })
+    guard !bytes.isEmpty else { throw URLError(.badURL) }
+    let salt = Array("lqhm-identifiant".utf8)
+    let outputLength = 16
+    var output = [UInt8](repeating: 0, count: outputLength)
+    let status = bytes.withUnsafeBytes { password in
+        salt.withUnsafeBytes { saltBuffer in
+            CCKeyDerivationPBKDF(CCPBKDFAlgorithm(kCCPBKDF2), password.baseAddress!.assumingMemoryBound(to: Int8.self), bytes.count,
+                                saltBuffer.baseAddress!.assumingMemoryBound(to: UInt8.self), salt.count,
+                                CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA256), 150_000, &output, outputLength)
+        }
+    }
+    guard status == kCCSuccess else { throw URLError(.unknown) }
+    return output.map { String(format: "%02x", $0) }.joined()
+}
+@MainActor final class StudentSession: ObservableObject {
+    @Published var id: String? = StudentKeychain.load()
+    @Published var busy = false
+    @Published var message: String?
+    func login(code: String, remember: Bool) async {
+        guard !code.isEmpty else { message = "Saisis ton code élève."; return }
+        busy = true; defer { busy = false }
+        do {
+            let derived = try await Task.detached(priority: .userInitiated) { try studentID(code) }.value
+            var request = URLRequest(url: URL(string: "https://lequartheuremaths.fr/api/connexion-code.php")!)
+            request.httpMethod = "POST"; request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONSerialization.data(withJSONObject: ["id": derived])
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let response = response as? HTTPURLResponse, (200..<300).contains(response.statusCode),
+                  let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw URLError(.badServerResponse) }
+            guard object["ok"] as? Bool == true else { message = "Code inconnu ou expiré. Vérifie-le et réessaie."; return }
+            if remember { try StudentKeychain.save(derived) } else { StudentKeychain.remove() }
+            id = derived; message = nil
+        } catch { message = "Connexion impossible. Vérifie le réseau et réessaie." }
+    }
+    func logout() {
+        StudentKeychain.remove(); id = nil; message = nil
+        // Le serveur maintient aussi un cookie de session.
+        Task {
+            var request = URLRequest(url: URL(string: "https://lequartheuremaths.fr/api/connexion-code.php")!)
+            request.httpMethod = "POST"; request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try? JSONSerialization.data(withJSONObject: ["deconnexion": true])
+            _ = try? await URLSession.shared.data(for: request)
+        }
+    }
+}
+struct LoginView: View {
+    @EnvironmentObject var session: StudentSession
+    @Environment(\.dismiss) var dismiss
+    @State private var code = ""
+    @State private var rememberCode = true
+    var body: some View {
+        NavigationStack {
+            Form {
+                if session.id != nil {
+                    Section { Label("Code élève enregistré", systemImage: "checkmark.circle") }
+                    Section { Button("Se déconnecter", role: .destructive) { session.logout(); dismiss() } }
+                } else {
+                    Section("Ton code élève") {
+                        SecureField("Code élève", text: $code).textInputAutocapitalization(.characters).autocorrectionDisabled()
+                        Toggle("Retenir sur cet appareil", isOn: $rememberCode)
+                        Button(session.busy ? "Connexion…" : "Se connecter") {
+                            Task { await session.login(code: code, remember: rememberCode); if session.id != nil { code = ""; dismiss() } }
+                        }.disabled(session.busy)
+                        if let message = session.message { Text(message).foregroundStyle(.red).font(.footnote) }
+                    }
+                }
+                Section { Text("La synchronisation des exercices est encore en développement dans cette version de travail.").font(.footnote).foregroundStyle(.secondary) }
+            }
+            .navigationTitle("Code élève")
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } } }
+        }
     }
 }
