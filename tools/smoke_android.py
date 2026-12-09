@@ -10,7 +10,10 @@ import xml.etree.ElementTree as ET
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 def adb(*args):
-    return subprocess.run(['adb', *args], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout
+    result = subprocess.run(['adb', *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if result.returncode:
+        raise RuntimeError(f"adb {args}: {result.stderr.decode('utf8', 'replace')}")
+    return result.stdout
 
 def wait_node(text):
     deadline = time.monotonic() + 35
@@ -22,7 +25,7 @@ def wait_node(text):
             for node in tree.iter():
                 if text in (node.get('text', ''), node.get('content-desc', '')):
                     return node
-        except (subprocess.CalledProcessError, ET.ParseError):
+        except (RuntimeError, ET.ParseError):
             pass
         time.sleep(2)
     raise RuntimeError('Élément non trouvé à l’écran : ' + text)
@@ -42,13 +45,13 @@ adb('shell', 'am', 'start', '-W', '-n', 'fr.lequartheuremaths.app/.MainActivity'
 tap(wait_node('Réglages'))
 for label, value in [('Clair', 'light'), ('Sombre', 'dark'), ('Automatique', 'automatic')]:
     tap(wait_node(label))
-    saved = adb('shell', 'run-as', 'fr.lequartheuremaths.app', 'cat', 'shared_prefs/appearance.xml').decode('utf8')
+    saved = adb('shell', 'run-as', 'fr.lequartheuremaths.app', 'cat', '/data/data/fr.lequartheuremaths.app/shared_prefs/appearance.xml').decode('utf8')
     if '>' + value + '</string>' not in saved: raise RuntimeError('Thème non enregistré : ' + value)
 adb('shell', 'am', 'force-stop', 'fr.lequartheuremaths.app')
 adb('shell', 'am', 'start', '-W', '-n', 'fr.lequartheuremaths.app/.MainActivity')
 tap(wait_node('Réglages'))
 wait_node('Automatique')
-saved = adb('shell', 'run-as', 'fr.lequartheuremaths.app', 'cat', 'shared_prefs/appearance.xml').decode('utf8')
+saved = adb('shell', 'run-as', 'fr.lequartheuremaths.app', 'cat', '/data/data/fr.lequartheuremaths.app/shared_prefs/appearance.xml').decode('utf8')
 if '>automatic</string>' not in saved: raise RuntimeError('Thème perdu au redémarrage')
 adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
 tap(wait_node('Rechercher une notion, un chapitre'))
