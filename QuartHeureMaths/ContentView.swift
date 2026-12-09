@@ -434,11 +434,14 @@ struct TopicExerciseView: View {
                 if let variantURL = Bundle.main.url(forResource: file.fichier, withExtension: "json", subdirectory: "Content/variants"),
                    let variantData = try? Data(contentsOf: variantURL),
                    let parsed = try? JSONDecoder().decode([String: [ExerciseVariant]].self, from: variantData) { variants = parsed }
+                let keyCounts = Dictionary(decoded.exercices.map { (exerciseKey($0), 1) }, uniquingKeysWith: +)
                 found += decoded.exercices.enumerated().compactMap { index, original in
                     guard canonicalChapter(original.sousPartie) == canonicalChapter(topic) else { return nil }
                     let alternatives = (variants[String(index)] ?? []).map { original.applying($0) }
                     let displayed = alternatives.randomElement() ?? original
-                    return ExerciseRecord(exercise: displayed, source: file.fichier, identity: exerciseKey(original), alternatives: alternatives)
+                    let key = exerciseKey(original)
+                    let identity = keyCounts[key, default: 0] > 1 ? "\(key)-\(index)" : key
+                    return ExerciseRecord(exercise: displayed, source: file.fichier, identity: identity, alternatives: alternatives)
                 }
             }
             exercises = found.filter { supportedExercise($0.exercise) }

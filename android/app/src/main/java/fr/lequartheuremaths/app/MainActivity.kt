@@ -81,20 +81,25 @@ private suspend fun fetchExercises(context: Context, files: List<ExerciseFile>, 
         require(file.name.matches(Regex("[A-Za-z0-9_-]+")))
         val json = JSONObject(context.assets.open("exercices/${file.name}.json").bufferedReader(Charsets.UTF_8).use { it.readText() }).getJSONArray("exercices")
         val variants = try { JSONObject(context.assets.open("variants/${file.name}.json").bufferedReader(Charsets.UTF_8).use { it.readText() }) } catch (_: java.io.FileNotFoundException) { JSONObject() }
-        (0 until json.length()).map { i -> json.getJSONObject(i).let { e ->
-            val original = Exercise(e.getString("sousPartie"), e.getString("type"), e.getString("enonce"), e.getString("reponse"),
+        val originals = (0 until json.length()).map { i -> json.getJSONObject(i).let { e ->
+            Exercise(e.getString("sousPartie"), e.getString("type"), e.getString("enonce"), e.getString("reponse"),
                 e.getString("choix"), e.getString("correction"), e.getString("image"), e.getString("variables"), e.getString("figure"), e.getString("aide"), e.optString("ref", ""), file.name, e.getString("tolerance"))
+        } }
+        val keyCounts = originals.groupingBy(::exerciseKey).eachCount()
+        originals.mapIndexed { i, original ->
+            val key = exerciseKey(original)
+            val identity = if ((keyCounts[key] ?: 0) > 1) "$key-$i" else key
             val group = variants.optJSONArray(i.toString())
-            if (group == null || group.length() == 0) original.copy(identity = exerciseKey(original))
+            if (group == null || group.length() == 0) original.copy(identity = identity)
             else {
                 val alternatives = (0 until group.length()).map { index -> group.getJSONObject(index).let { v ->
                     VariantData(v.getString("enonce"), v.getString("reponse"), v.getString("choix"), v.getString("correction"), v.getString("aide"))
                 } }
                 val v = alternatives.random()
                 original.copy(prompt = v.prompt, answer = v.answer, choices = v.choices,
-                    correction = v.correction, hint = v.hint, variables = "", identity = exerciseKey(original), alternatives = alternatives)
+                    correction = v.correction, hint = v.hint, variables = "", identity = identity, alternatives = alternatives)
             }
-        } }.filter { canonical(it.topic) == canonical(topic) }
+        }.filter { canonical(it.topic) == canonical(topic) }
     }
 }
 private fun plainNumber(input: String): Double? {
