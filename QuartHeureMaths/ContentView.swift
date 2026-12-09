@@ -1126,6 +1126,23 @@ func courseBlocks(_ source: String) -> [CourseBlock] {
     if !tail.isEmpty { blocks.append(CourseBlock(id: blocks.count, kind: kind, text: tail)) }
     return blocks
 }
+struct CourseText: View {
+    let text: String
+    var body: some View {
+        let lines = text.components(separatedBy: "\n")
+        let first = lines.first ?? ""
+        let hasHeading = first.hasPrefix("# ") || first.hasPrefix("## ") || first.hasPrefix("### ")
+        VStack(alignment: .leading, spacing: 10) {
+            if hasHeading {
+                Text(String(first.drop(while: { $0 == "#" || $0 == " " }))).font(.title3.bold()).foregroundStyle(SitePalette.indigo)
+            }
+            let body = hasHeading ? lines.dropFirst().joined(separator: "\n") : text
+            if !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text(readableCourse(body)).lineSpacing(5).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
 struct SimpleCourseView: View {
     let exercise: Exercise
     var body: some View {
@@ -1144,7 +1161,7 @@ struct SimpleCourseView: View {
                         VStack(alignment: .leading, spacing: 12) {
                             if block.kind == "retenir" { Label("À retenir", systemImage: "star.fill").font(.headline).foregroundStyle(SitePalette.indigo) }
                             if block.kind == "exemple" { Label("Exemple", systemImage: "pencil.line").font(.headline).foregroundStyle(SitePalette.indigo) }
-                            Text(readableCourse(block.text)).lineSpacing(5).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
+                            CourseText(text: block.text)
                         }.frame(maxWidth: .infinity, alignment: .leading).padding(20).modifier(SiteCard())
                     }
                 }

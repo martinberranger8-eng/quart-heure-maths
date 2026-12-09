@@ -7,7 +7,7 @@ import tempfile
 source = (Path(__file__).resolve().parents[1] / 'QuartHeureMaths/ContentView.swift').read_text(encoding='utf8')
 def extract(start, end):
     a = source.index(start); return source[a:source.index(end,a)]
-code = 'import Foundation\n' + extract('func plainNumber(', 'struct CompletionField') + extract('func completionEqual(', 'func supportedExercise') + extract('struct CourseBlock:', 'struct SimpleCourseView:') + r'''
+code = 'import Foundation\n' + extract('func plainNumber(', 'struct CompletionField') + extract('func completionEqual(', 'func supportedExercise') + extract('struct CourseBlock:', 'struct CourseText:') + r'''
 assert(completionEqual("-5/6", "−5/6", fraction: true))
 assert(completionEqual("5/-6", "−5/6", fraction: true))
 assert(!completionEqual("-10/12", "−5/6", fraction: true))
