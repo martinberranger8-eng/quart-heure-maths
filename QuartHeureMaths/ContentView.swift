@@ -95,53 +95,95 @@ struct GlassHero: ViewModifier {
     }
 }
 
+// Native UIKit tab bar, as in Note's: iOS 26 supplies the system Liquid Glass;
+// iOS 16–25 use the platform's standard translucent tab bar.
 struct ContentView: View {
     @StateObject private var catalog = Catalog()
     @StateObject private var progress = LocalProgress()
-    @State private var showingProgress = false
-    @State private var showingSettings = false
-    @State private var globalSearch = ""
+    @State private var selectedTab: Int
     @AppStorage("appearance.theme") private var theme = "automatic"
-    private var selectedScheme: ColorScheme? {
-        switch theme { case "light": return .light; case "dark": return .dark; default: return nil }
+    init(initialTab: Int = 0) { _selectedTab = State(initialValue: initialTab) }
+    var body: some View {
+        NativeMathTabShell(selectedTab: $selectedTab, catalog: catalog, progress: progress, theme: theme)
+            .ignoresSafeArea()
+            .task { await catalog.load() }
     }
+}
+struct NativeMathTabShell: UIViewControllerRepresentable {
+    @Binding var selectedTab: Int
+    let catalog: Catalog
+    let progress: LocalProgress
+    let theme: String
+    func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
+    func makeUIViewController(context: Context) -> UITabBarController {
+        let controller = UITabBarController()
+        controller.delegate = context.coordinator
+        let home = UIHostingController(rootView: AnyView(HomeTabView(catalog: catalog).environmentObject(progress)))
+        let space = UIHostingController(rootView: AnyView(MySpaceView().environmentObject(progress)))
+        let settings = UIHostingController(rootView: AnyView(SettingsView().environmentObject(progress)))
+        home.tabBarItem = UITabBarItem(title: "Accueil", image: UIImage(systemName: "house"), selectedImage: UIImage(systemName: "house.fill"))
+        space.tabBarItem = UITabBarItem(title: "Mon espace", image: UIImage(systemName: "person.crop.circle"), selectedImage: UIImage(systemName: "person.crop.circle.fill"))
+        settings.tabBarItem = UITabBarItem(title: "Réglages", image: UIImage(systemName: "gearshape"), selectedImage: UIImage(systemName: "gearshape.fill"))
+        [home, space, settings].forEach { $0.view.backgroundColor = .clear }
+        controller.setViewControllers([home, space, settings], animated: false)
+        let appearance = UITabBarAppearance()
+        appearance.configureWithDefaultBackground()
+        let selected = UIColor { trait in
+            trait.userInterfaceStyle == .dark ? UIColor(red: 165/255, green: 180/255, blue: 252/255, alpha: 1) : UIColor(red: 67/255, green: 56/255, blue: 202/255, alpha: 1)
+        }
+        for item in [appearance.stackedLayoutAppearance, appearance.inlineLayoutAppearance, appearance.compactInlineLayoutAppearance] {
+            item.selected.iconColor = selected
+            item.selected.titleTextAttributes = [.foregroundColor: selected]
+            item.normal.iconColor = .secondaryLabel
+            item.normal.titleTextAttributes = [.foregroundColor: UIColor.secondaryLabel]
+        }
+        controller.tabBar.standardAppearance = appearance
+        controller.tabBar.scrollEdgeAppearance = appearance
+        controller.tabBar.tintColor = selected
+        controller.tabBar.unselectedItemTintColor = .secondaryLabel
+        controller.selectedIndex = min(max(selectedTab, 0), 2)
+        updateAppearance(controller)
+        return controller
+    }
+    func updateUIViewController(_ controller: UITabBarController, context: Context) {
+        context.coordinator.parent = self
+        if controller.selectedIndex != selectedTab { controller.selectedIndex = min(max(selectedTab, 0), 2) }
+        updateAppearance(controller)
+    }
+    private func updateAppearance(_ controller: UITabBarController) {
+        let style: UIUserInterfaceStyle = theme == "light" ? .light : theme == "dark" ? .dark : .unspecified
+        if controller.overrideUserInterfaceStyle != style { controller.overrideUserInterfaceStyle = style }
+    }
+    final class Coordinator: NSObject, UITabBarControllerDelegate {
+        var parent: NativeMathTabShell
+        init(parent: NativeMathTabShell) { self.parent = parent }
+        func tabBarController(_ tabBarController: UITabBarController, didSelect viewController: UIViewController) {
+            parent.selectedTab = tabBarController.selectedIndex
+        }
+    }
+}
+
+struct HomeTabView: View {
+    @ObservedObject var catalog: Catalog
+    @State private var globalSearch = ""
     var body: some View {
         NavigationStack {
             Group {
                 if catalog.loading && catalog.chapters.isEmpty { ProgressView("Chargement des chapitres…") }
                 else if let error = catalog.error, catalog.chapters.isEmpty {
                     VStack(spacing: 16) {
-                        Image(systemName: "wifi.exclamationmark").font(.largeTitle)
+                        Image(systemName: "exclamationmark.triangle").font(.largeTitle)
                         Text(error).multilineTextAlignment(.center)
                         Button("Réessayer") { Task { await catalog.load() } }.buttonStyle(.borderedProminent)
                     }.padding()
-                } else {
-                    if globalSearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        SiteHomeView(catalog: catalog)
-                    } else {
-                        SiteSearchView(catalog: catalog, query: globalSearch)
-                    }
-                }
+                } else if globalSearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    SiteHomeView(catalog: catalog)
+                } else { SiteSearchView(catalog: catalog, query: globalSearch) }
             }
-            .navigationTitle("Quart d’Heure Maths")
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("Quart d’Heure Maths").navigationBarTitleDisplayMode(.inline)
             .searchable(text: $globalSearch, prompt: "Rechercher une notion, un chapitre")
-            .toolbar {
-                ToolbarItemGroup(placement: .navigationBarTrailing) {
-                    Button { showingProgress = true } label: { Image(systemName: "chart.bar.fill") }
-                        .accessibilityLabel("Ma progression")
-                    Button { showingSettings = true } label: { Image(systemName: "gearshape") }
-                        .accessibilityLabel("Réglages")
-                }
-            }
             .navigationDestination(for: Level.self) { level in LevelView(level: level, chapters: catalog.chapters.filter { $0.niveau == level.id }, exerciseFiles: catalog.exerciseFiles) }
-        }
-        .tint(SitePalette.indigo)
-        .preferredColorScheme(selectedScheme)
-        .environmentObject(progress)
-        .sheet(isPresented: $showingProgress) { ProgressSummaryView().environmentObject(progress).preferredColorScheme(selectedScheme) }
-        .sheet(isPresented: $showingSettings) { SettingsView().environmentObject(progress).preferredColorScheme(selectedScheme) }
-        .task { await catalog.load() }
+        }.tint(SitePalette.indigo)
     }
 }
 
@@ -274,21 +316,10 @@ struct ChapterCardContents: View {
     }
 }
 
+enum LegalPage: String, Identifiable { case mentions, privacy; var id: String { rawValue } }
 struct SettingsView: View {
-    @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject private var progress: LocalProgress
     @AppStorage("appearance.theme") private var theme = "automatic"
-    @State private var confirmReset = false
-    private let links: [(String, String, String)] = [
-        ("Nos professeurs", "person.2", "https://lequartheuremaths.fr/professeurs.html"),
-        ("Demander un code élève", "key", "https://lequartheuremaths.fr/demande-code.html"),
-        ("Connexion sur le site", "person.crop.circle", "https://lequartheuremaths.fr/connexion.html"),
-        ("Mon espace sur le site", "chart.bar", "https://lequartheuremaths.fr/mes-resultats.html"),
-        ("Ma classe sur le site", "person.3", "https://lequartheuremaths.fr/mes-resultats.html#classe"),
-        ("Contrôles sur le site", "doc.text", "https://lequartheuremaths.fr/mes-resultats.html#controles"),
-        ("Espace professeur", "graduationcap", "https://lequartheuremaths.fr/prof/"),
-        ("Chaîne YouTube", "play.rectangle", "https://www.youtube.com/@LQHMaths")
-    ]
+    @State private var legalPage: LegalPage?
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -302,40 +333,26 @@ struct SettingsView: View {
                         Divider().padding(.leading, 54)
                         themeRow("Sombre", detail: "Plus doux le soir", icon: "moon", value: "dark")
                     }.padding(12).modifier(SiteCard())
-                    Text("Ma progression").font(.title3.bold())
-                    VStack(alignment: .leading, spacing: 14) {
-                        HStack { Label("Exercices réussis", systemImage: "checkmark.circle"); Spacer(); Text("\(progress.solvedCount)").bold() }
-                        HStack { Label("Tentatives", systemImage: "pencil"); Spacer(); Text("\(progress.attemptCount)").bold() }
-                        Text("Enregistrée sur cet appareil uniquement, sans synchronisation avec le site.").font(.footnote).foregroundStyle(.secondary)
-                        Button("Effacer la progression", role: .destructive) { confirmReset = true }.font(.subheadline.bold())
-                    }.frame(maxWidth: .infinity, alignment: .leading).padding(18).modifier(SiteCard())
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text("Site et ressources").font(.title3.bold())
-                        Text("Ces liens s’ouvrent à l’extérieur de l’application.").font(.footnote).foregroundStyle(.secondary)
-                    }
-                    VStack(spacing: 0) {
-                        ForEach(Array(links.enumerated()), id: \.offset) { index, link in
-                            if index > 0 { Divider().padding(.leading, 52) }
-                            externalRow(link.0, icon: link.1, url: link.2)
-                        }
-                    }.padding(12).modifier(SiteCard())
-                    Text("Un code utilisé sur le site ne synchronise pas encore l’application.").font(.footnote).foregroundStyle(.secondary)
+                    Text("Le site").font(.title3.bold())
+                    Link(destination: URL(string: "https://lequartheuremaths.fr/")!) {
+                        settingsRow("Ouvrir le site", detail: "lequartheuremaths.fr", icon: "globe", external: true)
+                    }.buttonStyle(.plain).padding(14).modifier(SiteCard())
                     Text("À propos").font(.title3.bold())
-                    VStack(alignment: .leading, spacing: 14) {
-                        HStack { Text("Version"); Spacer(); Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—").foregroundStyle(.secondary) }
-                        HStack { Text("Langue de l’interface"); Spacer(); Text("Français").foregroundStyle(.secondary) }
-                        Text("Catalogue embarqué : sa mise à jour nécessite une nouvelle version de l’application. Les vidéos nécessitent Internet.").font(.footnote).foregroundStyle(.secondary)
-                        externalRow("Mentions légales du site", icon: "doc.text", url: "https://lequartheuremaths.fr/mentions-legales.html")
-                        externalRow("Données personnelles du site", icon: "hand.raised", url: "https://lequartheuremaths.fr/donnees-personnelles.html")
-                    }.frame(maxWidth: .infinity, alignment: .leading).padding(18).modifier(SiteCard())
+                    VStack(spacing: 0) {
+                        HStack { Text("Version"); Spacer(); Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—").foregroundStyle(.secondary) }.font(.subheadline).padding(12)
+                        Divider().padding(.leading, 12)
+                        HStack { Text("Langue de l’interface"); Spacer(); Text("Français").foregroundStyle(.secondary) }.font(.subheadline).padding(12)
+                        Divider().padding(.leading, 12)
+                        Button { legalPage = .mentions } label: { settingsRow("Mentions légales", detail: nil, icon: "doc.text", external: false) }.buttonStyle(.plain)
+                        Divider().padding(.leading, 54)
+                        Button { legalPage = .privacy } label: { settingsRow("Données personnelles", detail: nil, icon: "hand.raised", external: false) }.buttonStyle(.plain)
+                    }.padding(12).modifier(SiteCard())
+                    Text("Le catalogue est embarqué dans l’app. Les vidéos nécessitent une connexion Internet.").font(.footnote).foregroundStyle(.secondary)
                 }.frame(maxWidth: 700).padding(16).padding(.bottom, 22)
             }.background(SiteBackground())
             .navigationTitle("Réglages").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } } }
-            .confirmationDialog("Effacer toute la progression sur cet appareil ?", isPresented: $confirmReset, titleVisibility: .visible) {
-                Button("Effacer", role: .destructive) { progress.reset() }
-            }
-        }
+            .sheet(item: $legalPage) { page in LegalInfoView(page: page) }
+        }.tint(SitePalette.indigo)
     }
     private func themeRow(_ title: String, detail: String, icon: String, value: String) -> some View {
         Button { theme = value } label: {
@@ -347,15 +364,51 @@ struct SettingsView: View {
             }.padding(.vertical, 9).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityAddTraits(theme == value ? .isSelected : [])
     }
-    private func externalRow(_ title: String, icon: String, url: String) -> some View {
-        Link(destination: URL(string: url)!) {
-            HStack(spacing: 12) {
-                Image(systemName: icon).foregroundStyle(SitePalette.indigo).frame(width: 34, height: 34).background(SitePalette.indigo.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
-                Text(title).font(.subheadline.weight(.medium)).foregroundStyle(.primary)
-                Spacer(minLength: 4)
-                Image(systemName: "arrow.up.right").font(.caption.bold()).foregroundStyle(SitePalette.indigo)
-            }.padding(.vertical, 9).contentShape(Rectangle())
-        }
+    private func settingsRow(_ title: String, detail: String?, icon: String, external: Bool) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).foregroundStyle(SitePalette.indigo).frame(width: 38, height: 38).background(SitePalette.indigo.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
+            VStack(alignment: .leading, spacing: 3) { Text(title).font(.subheadline.bold()).foregroundStyle(.primary); if let detail { Text(detail).font(.caption).foregroundStyle(.secondary) } }
+            Spacer(minLength: 4)
+            Image(systemName: external ? "arrow.up.right" : "chevron.right").font(.caption.bold()).foregroundStyle(SitePalette.indigo)
+        }.padding(.vertical, 10).contentShape(Rectangle())
+    }
+}
+
+struct LegalInfoView: View {
+    let page: LegalPage
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    SheetHero(title: page == .mentions ? "Mentions légales" : "Données personnelles", subtitle: "Informations disponibles directement dans l’app.", icon: page == .mentions ? "doc.text" : "hand.raised")
+                    if page == .mentions {
+                        legalSection("À propos du site", "Le Quart d’Heure Maths est un site gratuit de vidéos et d’exercices de mathématiques, de la 6e à la Terminale.")
+                        legalSection("Éditeurs du site", "Florent Marty et Delphine Loze, professeurs de mathématiques, à titre personnel.\nContact : contact@lequartheuremaths.fr")
+                        legalSection("Hébergeur du site", "o2switch, 222-224 boulevard Gustave Flaubert, 63000 Clermont-Ferrand, France.")
+                        legalSection("Vidéos et droits", "Les vidéos sont hébergées sur YouTube (Google). Les vidéos, exercices et documents du site appartiennent à leurs auteurs. Ils peuvent servir en classe et pour réviser ; leur copie ou diffusion ailleurs nécessite une autorisation.")
+                        legalSection("À propos de cette application", "Ces informations décrivent le site et ses contenus. Les mentions propres à la distribution de l’application restent à préciser ; l’éditeur de l’application n’est pas identifié ici.")
+                    } else {
+                        legalSection("Dans cette application", "Le thème choisi et la progression des exercices sont conservés localement sur cet appareil. La connexion au compte et la synchronisation avec le site ne sont pas encore disponibles. Tu peux effacer la progression depuis Mon espace.")
+                        legalSection("Vidéos et liens extérieurs", "Les vidéos utilisent un lecteur YouTube intégré : lorsque le lecteur est affiché, YouTube peut recevoir des données techniques, notamment l’adresse IP. L’ouverture du site utilise ton navigateur. Les politiques de ces services s’appliquent.")
+                        legalSection("Sur le site", "Le site indique enregistrer la progression des élèves avec un code sous un identifiant calculé à partir de ce code, ainsi que certaines autres données selon le service utilisé. Ce fonctionnement concerne le site, pas une synchronisation dans cette bêta.")
+                        legalSection("Durées indiquées par le site", "Le site indique effacer chaque été les données de progression, fiches de contrôle et programmes de TP concernés. Les données liées aux demandes de code sont conservées tant que le code existe, et au plus tard un an après sa fin. Les comptages anonymes de pages sont conservés 400 jours.")
+                        legalSection("Accès et sécurité du site", "Le site indique que seuls ses professeurs accèdent aux données concernées, qu’elles sont hébergées en France et que certaines fiches sont chiffrées. Il précise aussi que l’hébergeur conserve temporairement un journal technique des connexions et que la protection contre les robots peut conserver une adresse brouillée pendant 24 heures au plus.")
+                        legalSection("Tes droits pour les données du site", "Tu peux, ou tes parents peuvent, demander l’accès à tes données ou leur effacement auprès de contact@lequartheuremaths.fr. Les élèves des classes concernées peuvent également s’adresser à leur professeur. En cas de désaccord, une réclamation peut être adressée à la CNIL.")
+                        legalSection("Cadre indiqué par le site", "Pour les classes des professeurs, le site est utilisé dans le cadre de l’enseignement avec l’accord de l’établissement. Pour les élèves extérieurs, il indique reposer sur l’accord d’un parent lors de la demande de code.")
+                    }
+                    Text("Informations du site reproduites à titre indicatif ; elles peuvent évoluer. Le site accessible depuis les réglages fait référence pour sa politique à jour.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
+                }.frame(maxWidth: 700).padding(16).padding(.bottom, 20)
+            }.background(SiteBackground())
+            .navigationTitle(page == .mentions ? "Mentions légales" : "Données personnelles").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } } }
+        }.tint(SitePalette.indigo)
+    }
+    private func legalSection(_ title: String, _ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text(title).font(.headline).foregroundStyle(SitePalette.indigo)
+            Text(text).font(.subheadline).lineSpacing(4).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(18).modifier(SiteCard())
     }
 }
 
@@ -1188,31 +1241,39 @@ struct LocalAttempt: Codable { var attempts: Int; var solved: Bool }
     var solvedCount: Int { records.values.filter(\.solved).count }
     var attemptCount: Int { records.values.reduce(0) { $0 + $1.attempts } }
 }
-struct ProgressSummaryView: View {
+struct MySpaceView: View {
     @EnvironmentObject private var progress: LocalProgress
-    @Environment(\.dismiss) private var dismiss
     @State private var confirm = false
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    SheetHero(title: "Tes progrès", subtitle: "Chaque exercice est une étape de plus !", icon: "chart.bar.fill")
-                    Text("Sur cet appareil").font(.title3.bold())
+                    SheetHero(title: "Mon espace", subtitle: "Ton compte et tes progrès, au même endroit.", icon: "person.crop.circle.fill")
+                    Text("Mon compte").font(.title3.bold())
+                    HStack(alignment: .top, spacing: 12) {
+                        Image(systemName: "person.crop.circle.badge.clock").font(.title2).foregroundStyle(SitePalette.indigo)
+                            .frame(width: 46, height: 46).background(SitePalette.indigo.opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Connexion à venir").font(.headline)
+                            Text("La connexion avec un code élève et la synchronisation avec le site ne sont pas encore disponibles dans l’application.")
+                                .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }.frame(maxWidth: .infinity, alignment: .leading).padding(18).modifier(SiteCard())
+                    HStack { Text("Ma progression").font(.title3.bold()); Spacer(); SiteBadge(title: "Sur cet appareil", icon: "iphone") }
                     HStack(spacing: 12) {
                         progressTile(value: "\(progress.solvedCount)", title: "Exercices réussis", icon: "checkmark.circle.fill")
                         progressTile(value: "\(progress.attemptCount)", title: "Tentatives", icon: "pencil")
                     }
-                    Label("Ces résultats ne sont pas synchronisés avec le site ni avec d’autres appareils.", systemImage: "iphone")
+                    Label("Ces résultats restent sur cet appareil ; ils ne sont pas synchronisés avec le site.", systemImage: "lock.shield")
                         .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(18).modifier(SiteCard())
                     Button("Effacer ma progression", role: .destructive) { confirm = true }.font(.subheadline.bold()).padding(.horizontal, 4)
-                }.frame(maxWidth: 700).padding(16)
+                }.frame(maxWidth: 700).padding(16).padding(.bottom, 24)
             }.background(SiteBackground())
-            .navigationTitle("Ma progression").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } } }
+            .navigationTitle("Mon espace").navigationBarTitleDisplayMode(.inline)
             .confirmationDialog("Effacer toute la progression sur cet appareil ?", isPresented: $confirm, titleVisibility: .visible) {
                 Button("Effacer", role: .destructive) { progress.reset() }
             }
-        }
+        }.tint(SitePalette.indigo)
     }
     private func progressTile(value: String, title: String, icon: String) -> some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -1245,7 +1306,9 @@ struct DesignPreviewView: View {
                     case "course":
                         if let course = sampleCourse() { SimpleCourseView(exercise: course) } else { Text("Cours indisponible") }
                     case "settings": SettingsView()
-                    case "progress": ProgressSummaryView()
+                    case "progress": MySpaceView()
+                    case "legal": LegalInfoView(page: .mentions)
+                    case "privacy": LegalInfoView(page: .privacy)
                     default: SiteHomeView(catalog: catalog)
                     }
                 } else { ProgressView() }

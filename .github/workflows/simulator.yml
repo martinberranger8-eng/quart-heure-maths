@@ -35,14 +35,14 @@ jobs:
           xcrun simctl launch "$SIMULATOR_ID" fr.lequartheuremaths.app
           sleep 8
           xcrun simctl io "$SIMULATOR_ID" screenshot "$RUNNER_TEMP/screenshots/accueil-clair.png"
-          for screen in level chapter topic exercise course settings progress; do
+          for screen in level chapter topic exercise course space settings legal privacy; do
             xcrun simctl terminate "$SIMULATOR_ID" fr.lequartheuremaths.app
             xcrun simctl launch "$SIMULATOR_ID" fr.lequartheuremaths.app -qhm-preview "$screen"
             sleep 5
             xcrun simctl io "$SIMULATOR_ID" screenshot "$RUNNER_TEMP/screenshots/$screen-clair.png"
           done
           xcrun simctl ui "$SIMULATOR_ID" appearance dark
-          for screen in level chapter topic exercise course settings progress; do
+          for screen in level chapter topic exercise course space settings legal privacy; do
             xcrun simctl terminate "$SIMULATOR_ID" fr.lequartheuremaths.app
             xcrun simctl launch "$SIMULATOR_ID" fr.lequartheuremaths.app -qhm-preview "$screen"
             sleep 5
