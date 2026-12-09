@@ -11,6 +11,7 @@ struct ExerciseFile: Decodable {
     let chapitre: String
 }
 struct ExerciseDocument: Decodable { let exercices: [Exercise] }
+struct ExerciseRecord { let exercise: Exercise; let source: String }
 struct Exercise: Decodable {
     let sousPartie, type, enonce, reponse, choix, correction, image, variables, figure, aide: String
     let ref: String?
@@ -282,7 +283,7 @@ func supportedQCM(_ e: Exercise) -> Bool {
 struct TopicExerciseView: View {
     let topic: String
     let files: [ExerciseFile]
-    @State private var exercises: [Exercise] = []
+    @State private var exercises: [ExerciseRecord] = []
     @State private var unsupported = 0
     @State private var loading = true
     @State private var message: String?
@@ -292,12 +293,12 @@ struct TopicExerciseView: View {
             else if let message { Text(message) }
             else {
                 Section {
-                    Text("Version de travail : les résultats ne sont pas encore synchronisés avec le site.").font(.footnote).foregroundStyle(.secondary)
+                    Text("Version de travail : seuls certains QCM sont disponibles. Avec un code élève, les réponses vérifiées sont envoyées au site.").font(.footnote).foregroundStyle(.secondary)
                 }
                 Section("QCM disponibles") {
                     if exercises.isEmpty { Text("Aucun QCM compatible dans cette notion pour le moment.") }
                     ForEach(Array(exercises.enumerated()), id: \.offset) { index, exercise in
-                        NavigationLink("Exercice \(index + 1)") { StaticQCMView(exercise: exercise) }
+                        NavigationLink("Exercice \(index + 1)") { StaticQCMView(record: exercise) }
                     }
                 }
                 if unsupported > 0 { Text("\(unsupported) autre(s) exercice(s) ne sont pas encore disponibles en natif.").font(.footnote).foregroundStyle(.secondary) }
@@ -310,23 +311,29 @@ struct TopicExerciseView: View {
         defer { loading = false }
         guard !files.isEmpty else { message = "Aucun fichier d’exercices associé à ce chapitre."; return }
         do {
-            var found: [Exercise] = []
+            var found: [ExerciseRecord] = []
             for file in files {
                 guard file.fichier.range(of: "^[A-Za-z0-9_-]+$", options: .regularExpression) != nil,
                       let url = URL(string: "https://lequartheuremaths.fr/donnees/publie/exercices/\(file.fichier).json") else { continue }
                 let (data, response) = try await URLSession.shared.data(from: url)
                 guard let response = response as? HTTPURLResponse, (200..<300).contains(response.statusCode) else { throw URLError(.badServerResponse) }
-                found += try JSONDecoder().decode(ExerciseDocument.self, from: data).exercices.filter { canonicalChapter($0.sousPartie) == canonicalChapter(topic) }
+                let decoded = try JSONDecoder().decode(ExerciseDocument.self, from: data)
+                found += decoded.exercices.filter { canonicalChapter($0.sousPartie) == canonicalChapter(topic) }.map { ExerciseRecord(exercise: $0, source: file.fichier) }
             }
-            exercises = found.filter(supportedQCM)
+            exercises = found.filter { supportedQCM($0.exercise) }
             unsupported = found.count - exercises.count
         } catch { message = "Impossible de charger les exercices. Vérifie ta connexion et réessaie." }
     }
 }
 
 struct StaticQCMView: View {
-    let exercise: Exercise
+    let record: ExerciseRecord
+    @EnvironmentObject private var session: StudentSession
+    private var exercise: Exercise { record.exercise }
     @State private var selection: String?
+    @State private var saving = false
+    @State private var saveError: String?
+    @State private var saved = false
     @State private var checked = false
     @State private var hint = false
     var choices: [String] { exercise.choix.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty } }
@@ -335,11 +342,23 @@ struct StaticQCMView: View {
             Section { Text(exercise.enonce).font(.headline) }
             Section("Ta réponse") {
                 ForEach(choices, id: \.self) { choice in
-                    Button { selection = choice; checked = false } label: {
+                    Button { selection = choice; checked = false; saveError = nil; saved = false } label: {
                         Label(choice, systemImage: selection == choice ? "largecircle.fill.circle" : "circle")
                     }.foregroundStyle(.primary)
                 }
-                Button("Vérifier") { checked = true }.disabled(selection == nil)
+                Button(saving ? "Enregistrement…" : "Vérifier") {
+                    checked = true; saved = false; saveError = nil
+                    guard let selection, session.id != nil else { return }
+                    let correct = selection == exercise.reponse.trimmingCharacters(in: .whitespacesAndNewlines)
+                    saving = true
+                    Task {
+                        do { try await session.sendExercise(record, correct: correct); saved = true }
+                        catch { saveError = "Réponse non enregistrée sur le site. Vérifie ta connexion puis réessaie." }
+                        saving = false
+                    }
+                }.disabled(selection == nil || saving)
+                if saved { Label("Réponse enregistrée sur le site", systemImage: "checkmark.circle").font(.footnote) }
+                if let saveError { Text(saveError).foregroundStyle(.red).font(.footnote) }
             }
             if checked {
                 Section(selection == exercise.reponse.trimmingCharacters(in: .whitespacesAndNewlines) ? "Bonne réponse" : "Ce n’est pas encore ça") {
@@ -413,6 +432,21 @@ private func studentID(_ code: String) throws -> String {
             id = derived; message = nil
         } catch { message = "Connexion impossible. Vérifie le réseau et réessaie." }
     }
+    func sendExercise(_ record: ExerciseRecord, correct: Bool) async throws {
+        guard let id else { throw URLError(.userAuthenticationRequired) }
+        // Le site utilise le même identifiant dérivé pour rouvrir la session et poster une tentative.
+        func post(_ path: String, _ body: [String: Any]) async throws {
+            var request = URLRequest(url: URL(string: "https://lequartheuremaths.fr" + path)!)
+            request.httpMethod = "POST"; request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let response = response as? HTTPURLResponse, (200..<300).contains(response.statusCode),
+                  let object = try JSONSerialization.jsonObject(with: data) as? [String: Any], object["erreur"] == nil else { throw URLError(.badServerResponse) }
+            if path.contains("connexion-code"), object["ok"] as? Bool != true { throw URLError(.userAuthenticationRequired) }
+        }
+        try await post("/api/connexion-code.php", ["id": id])
+        try await post("/api/progression.php", ["a": "ex", "id": id, "f": record.source, "k": exerciseKey(record.exercise), "ok": correct])
+    }
     func logout() {
         StudentKeychain.remove(); id = nil; message = nil
         // Le serveur maintient aussi un cookie de session.
@@ -445,10 +479,20 @@ struct LoginView: View {
                         if let message = session.message { Text(message).foregroundStyle(.red).font(.footnote) }
                     }
                 }
-                Section { Text("La synchronisation des exercices est encore en développement dans cette version de travail.").font(.footnote).foregroundStyle(.secondary) }
+                Section { Text("Les réponses aux QCM compatibles sont envoyées au site. La synchronisation complète est encore en développement.").font(.footnote).foregroundStyle(.secondary) }
             }
             .navigationTitle("Code élève")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } } }
         }
     }
+}
+
+// Référence fixe lorsqu’elle existe ; sinon FNV-1a sur les unités UTF-16, comme le site.
+func exerciseKey(_ exercise: Exercise) -> String {
+    if let ref = exercise.ref?.lowercased(), ref.range(of: "^[0-9a-f]{8}$", options: .regularExpression) != nil { return ref }
+    let text = ["qcm", exercise.enonce, exercise.choix, exercise.reponse]
+        .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.joined(separator: "\u{1}")
+    var hash: UInt32 = 0x811c9dc5
+    for unit in text.utf16 { hash = (hash ^ UInt32(unit)) &* 0x01000193 }
+    return String(format: "%08x", hash)
 }

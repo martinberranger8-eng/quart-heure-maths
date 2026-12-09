@@ -51,7 +51,8 @@ private data class Chapter(val level: String, val section: String, val title: St
 private data class Topic(val title: String, val videos: List<String>)
 private data class ExerciseFile(val name: String, val level: String, val chapter: String)
 private data class Exercise(val topic: String, val type: String, val prompt: String, val answer: String,
-    val choices: String, val correction: String, val image: String, val variables: String, val figure: String, val hint: String)
+    val choices: String, val correction: String, val image: String, val variables: String, val figure: String, val hint: String,
+    val ref: String, val source: String)
 private data class CatalogData(val chapters: List<Chapter>, val files: List<ExerciseFile>)
 private data class Level(val id: String, val label: String)
 private val levels = listOf(Level("6e", "6ème"), Level("5e", "5ème"), Level("4e", "4ème"), Level("3e", "3ème"), Level("2nd", "Seconde"), Level("1ere", "Première"), Level("Terminale", "Terminale"))
@@ -92,7 +93,7 @@ private suspend fun fetchExercises(files: List<ExerciseFile>, topic: String): Li
             val json = JSONObject(connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }).getJSONArray("exercices")
             (0 until json.length()).map { i -> json.getJSONObject(i).let { e ->
                 Exercise(e.getString("sousPartie"), e.getString("type"), e.getString("enonce"), e.getString("reponse"),
-                    e.getString("choix"), e.getString("correction"), e.getString("image"), e.getString("variables"), e.getString("figure"), e.getString("aide"))
+                    e.getString("choix"), e.getString("correction"), e.getString("image"), e.getString("variables"), e.getString("figure"), e.getString("aide"), e.optString("ref", ""), file.name)
             } }.filter { canonical(it.topic) == canonical(topic) }
         } finally { connection.disconnect() }
     }
@@ -208,7 +209,7 @@ class MainActivity : ComponentActivity() {
                     }) { Text(if (loginBusy) "Connexion…" else "Se connecter") }
                     loginError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 }
-                Text("La synchronisation des exercices est encore en développement dans cette version de travail.", style = MaterialTheme.typography.bodySmall)
+                Text("Les réponses aux QCM compatibles sont envoyées au site. La synchronisation complète est encore en développement.", style = MaterialTheme.typography.bodySmall)
             }
             video != null -> Column(Modifier.padding(padding).padding(16.dp)) {
                 YoutubePlayer(video!!)
@@ -219,9 +220,9 @@ class MainActivity : ComponentActivity() {
                 Text("Impossible de charger les chapitres. Vérifie ta connexion.")
                 Button(onClick = { retry++ }) { Text("Réessayer") }
             }
-            exercise != null -> StaticQCM(exercise!!, Modifier.padding(padding))
+            exercise != null -> StaticQCM(exercise!!, studentId, Modifier.padding(padding))
             topic != null -> LazyColumn(contentPadding = padding) {
-                item { Text("Version de travail : les résultats ne sont pas encore synchronisés avec le site.", modifier = Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall) }
+                item { Text("Version de travail : seuls certains QCM sont disponibles. Avec un code élève, les réponses vérifiées sont envoyées au site.", modifier = Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall) }
                 if (exercisesLoading) item { CircularProgressIndicator(Modifier.padding(16.dp)) }
                 else if (exercisesError) item { Text("Impossible de charger les exercices. Vérifie ta connexion.", modifier = Modifier.padding(16.dp)) }
                 else {
@@ -304,7 +305,11 @@ class MainActivity : ComponentActivity() {
     }, onRelease = { it.stopLoading(); it.destroy() })
 }
 
-@Composable private fun StaticQCM(exercise: Exercise, modifier: Modifier = Modifier) {
+@Composable private fun StaticQCM(exercise: Exercise, studentId: String?, modifier: Modifier = Modifier) {
+    val scope = rememberCoroutineScope()
+    var saving by remember(exercise) { mutableStateOf(false) }
+    var saved by remember(exercise) { mutableStateOf(false) }
+    var saveError by remember(exercise) { mutableStateOf(false) }
     var selected by remember(exercise) { mutableStateOf<String?>(null) }
     var checked by remember(exercise) { mutableStateOf(false) }
     var hint by remember(exercise) { mutableStateOf(false) }
@@ -313,11 +318,27 @@ class MainActivity : ComponentActivity() {
         item { Text(exercise.prompt, style = MaterialTheme.typography.titleMedium) }
         items(choices) { choice ->
             Row(Modifier.fillMaxWidth()) {
-                RadioButton(selected = selected == choice, onClick = { selected = choice; checked = false })
-                TextButton(onClick = { selected = choice; checked = false }) { Text(choice) }
+                RadioButton(selected = selected == choice, onClick = { selected = choice; checked = false; saved = false; saveError = false })
+                TextButton(onClick = { selected = choice; checked = false; saved = false; saveError = false }) { Text(choice) }
             }
         }
-        item { Button(enabled = selected != null, onClick = { checked = true }) { Text("Vérifier") } }
+        item {
+            Button(enabled = selected != null && !saving, onClick = {
+                checked = true; saved = false; saveError = false
+                val id = studentId
+                if (id != null) {
+                    saving = true
+                    val correct = selected == exercise.answer.trim()
+                    scope.launch {
+                        try { sendExercise(id, exercise, correct); saved = true }
+                        catch (_: Exception) { saveError = true }
+                        saving = false
+                    }
+                }
+            }) { Text(if (saving) "Enregistrement…" else "Vérifier") }
+            if (saved) Text("Réponse enregistrée sur le site", style = MaterialTheme.typography.bodySmall)
+            if (saveError) Text("Réponse non enregistrée sur le site. Vérifie ta connexion puis réessaie.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
         if (checked) item {
             Text(if (selected == exercise.answer.trim()) "Bonne réponse" else "Ce n’est pas encore ça", style = MaterialTheme.typography.titleMedium)
             Text(exercise.correction.ifEmpty { "Réponse : ${exercise.answer}" })
@@ -386,4 +407,28 @@ private suspend fun logoutStudent() = withContext(Dispatchers.IO) {
         } finally { connection.disconnect() }
     } catch (_: Exception) { /* local logout also works offline */ }
     (CookieHandler.getDefault() as? CookieManager)?.cookieStore?.removeAll()
+}
+
+private fun exerciseKey(e: Exercise): String {
+    val ref = e.ref.trim().lowercase(Locale.ROOT)
+    if (ref.matches(Regex("[0-9a-f]{8}"))) return ref
+    val text = listOf("qcm", e.prompt.trim(), e.choices.trim(), e.answer.trim()).joinToString("\u0001")
+    var hash = 0x811c9dc5L
+    for (c in text) hash = ((hash xor c.code.toLong()) * 0x01000193L) and 0xffffffffL
+    return "%08x".format(hash)
+}
+private suspend fun sendExercise(id: String, e: Exercise, correct: Boolean) = withContext(Dispatchers.IO) {
+    fun post(path: String, body: JSONObject, requireOk: Boolean) {
+        val connection = URL("https://lequartheuremaths.fr$path").openConnection() as HttpURLConnection
+        connection.requestMethod = "POST"; connection.connectTimeout = 15000; connection.readTimeout = 15000
+        connection.doOutput = true; connection.setRequestProperty("Content-Type", "application/json")
+        try {
+            connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            check(connection.responseCode in 200..299)
+            val result = JSONObject(connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() })
+            check(!result.has("erreur") && (!requireOk || result.optBoolean("ok", false)))
+        } finally { connection.disconnect() }
+    }
+    post("/api/connexion-code.php", JSONObject().put("id", id), true)
+    post("/api/progression.php", JSONObject().put("a", "ex").put("id", id).put("f", e.source).put("k", exerciseKey(e)).put("ok", correct), false)
 }
