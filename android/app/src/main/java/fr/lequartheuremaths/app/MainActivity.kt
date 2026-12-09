@@ -390,7 +390,10 @@ class MainActivity : ComponentActivity() {
     val links = listOf(
         "Nos professeurs" to "https://lequartheuremaths.fr/professeurs.html",
         "Demander un code élève" to "https://lequartheuremaths.fr/demande-code.html",
+        "Connexion sur le site" to "https://lequartheuremaths.fr/connexion.html",
         "Mon espace sur le site" to "https://lequartheuremaths.fr/mes-resultats.html",
+        "Ma classe sur le site" to "https://lequartheuremaths.fr/mes-resultats.html#classe",
+        "Contrôles sur le site" to "https://lequartheuremaths.fr/mes-resultats.html#controles",
         "Espace professeur" to "https://lequartheuremaths.fr/prof/",
         "Chaîne YouTube" to "https://www.youtube.com/@LQHMaths"
     )
@@ -413,6 +416,7 @@ class MainActivity : ComponentActivity() {
         item { Text("Ces liens ouvrent le navigateur ou YouTube. Un code utilisé sur le site ne synchronise pas encore l’application.", style = MaterialTheme.typography.bodySmall) }
         item { HorizontalDivider(Modifier.padding(vertical = 8.dp)); Text("À propos", style = MaterialTheme.typography.titleLarge) }
         item { Text("Version $version") }
+        item { Text("Langue de l’interface : français") }
         item { Text("Catalogue et exercices embarqués : leur mise à jour nécessite une nouvelle version de l’application. Les vidéos nécessitent Internet.", style = MaterialTheme.typography.bodySmall) }
         item { TextButton(onClick = { uriHandler.openUri("https://lequartheuremaths.fr/mentions-legales.html") }) { Text("Mentions légales du site ↗") } }
         item { TextButton(onClick = { uriHandler.openUri("https://lequartheuremaths.fr/donnees-personnelles.html") }) { Text("Données personnelles du site ↗") } }

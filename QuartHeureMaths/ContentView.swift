@@ -168,6 +168,8 @@ struct SiteHomeView: View {
                     Text("Le Quart d’Heure Maths").font(.title.bold()).multilineTextAlignment(.center).foregroundStyle(SitePalette.indigo)
                     Text("Vidéos courtes, exercices interactifs et progressifs, suivi de vos progrès.")
                         .font(.subheadline).multilineTextAlignment(.center).foregroundStyle(.secondary)
+                    Label("De la 6e à la Terminale", systemImage: "sparkles").font(.caption.bold())
+                        .padding(.horizontal, 14).padding(.vertical, 8).modifier(GlassHero())
                 }
                 .frame(maxWidth: .infinity).padding(.vertical, 28).padding(.horizontal, 16)
                 .background(LinearGradient(colors: isDark ? [Color(red: 50/255, green: 36/255, blue: 77/255), Color(red: 38/255, green: 67/255, blue: 80/255)] : [Color(red: 237/255, green: 230/255, blue: 251/255), Color(red: 227/255, green: 243/255, blue: 250/255)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 26))
@@ -264,13 +266,17 @@ struct SettingsView: View {
                 Section("Site et ressources") {
                     Link("Nos professeurs", destination: URL(string: "https://lequartheuremaths.fr/professeurs.html")!)
                     Link("Demander un code élève", destination: URL(string: "https://lequartheuremaths.fr/demande-code.html")!)
+                    Link("Connexion sur le site", destination: URL(string: "https://lequartheuremaths.fr/connexion.html")!)
                     Link("Mon espace sur le site", destination: URL(string: "https://lequartheuremaths.fr/mes-resultats.html")!)
+                    Link("Ma classe sur le site", destination: URL(string: "https://lequartheuremaths.fr/mes-resultats.html#classe")!)
+                    Link("Contrôles sur le site", destination: URL(string: "https://lequartheuremaths.fr/mes-resultats.html#controles")!)
                     Link("Espace professeur", destination: URL(string: "https://lequartheuremaths.fr/prof/")!)
                     Link("Chaîne YouTube", destination: URL(string: "https://www.youtube.com/@LQHMaths")!)
                     Text("Ces liens ouvrent le navigateur ou YouTube. Un code utilisé sur le site ne synchronise pas encore l’application.").font(.footnote).foregroundStyle(.secondary)
                 }
                 Section("À propos") {
                     LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—")
+                    LabeledContent("Langue de l’interface", value: "Français")
                     Text("Catalogue et exercices embarqués : leur mise à jour nécessite une nouvelle version de l’application. Les vidéos nécessitent Internet.").font(.footnote).foregroundStyle(.secondary)
                     Link("Mentions légales du site", destination: URL(string: "https://lequartheuremaths.fr/mentions-legales.html")!)
                     Link("Données personnelles du site", destination: URL(string: "https://lequartheuremaths.fr/donnees-personnelles.html")!)
