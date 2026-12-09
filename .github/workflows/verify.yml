@@ -10,6 +10,8 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+      - name: Sélectionner le SDK iOS 26
+        run: sudo xcode-select -s /Applications/Xcode_26.3.app && xcodebuild -version
       - name: Compilation iOS sans signature
         run: xcodebuild -project QuartHeureMaths.xcodeproj -scheme QuartHeureMaths -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO build
   android:
