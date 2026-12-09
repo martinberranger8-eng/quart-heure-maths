@@ -42,7 +42,9 @@ final class NavigationUITests: XCTestCase {
         let space = tabs.buttons["Mon espace"]
         XCTAssertTrue(space.waitForExistence(timeout: 10))
         space.tap()
-        XCTAssertTrue(app.staticTexts["Connexion à venir"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Mes favoris"].waitForExistence(timeout: 10))
+        app.swipeUp()
+        XCTAssertTrue(app.staticTexts["Compte élève"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Ma progression"].exists)
         tabs.buttons["Réglages"].tap()
         let automatic = app.buttons["theme.automatic"]
@@ -56,7 +58,7 @@ final class NavigationUITests: XCTestCase {
         XCTAssertTrue(dark.isSelected)
         expectAppearance(app, dark: true, label: "02-reglages-sombre")
         space.tap()
-        XCTAssertTrue(app.staticTexts["Connexion à venir"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Mes favoris"].exists || app.staticTexts["Compte élève"].exists)
         expectAppearance(app, dark: true, label: "03-espace-sombre")
         tabs.buttons["Accueil"].tap()
         XCTAssertTrue(app.buttons["level.6e"].waitForExistence(timeout: 10))
@@ -100,6 +102,25 @@ final class NavigationUITests: XCTestCase {
         XCTAssertTrue(chapter.waitForExistence(timeout: 10))
         chapter.tap()
         XCTAssertTrue(app.staticTexts["Les notions du chapitre"].waitForExistence(timeout: 10))
+        let favorite = app.buttons["chapter.favorite"]
+        XCTAssertTrue(favorite.waitForExistence(timeout: 10))
+        if favorite.label == "Retirer des favoris" { favorite.tap() }
+        favorite.tap()
+        XCTAssertEqual(favorite.label, "Retirer des favoris")
+        tabs.buttons["Mon espace"].tap()
+        let saved = app.buttons["favorite.6e|Nombres et calculs|N1. Nombres entiers"]
+        if !saved.isHittable { app.swipeDown() }
+        XCTAssertTrue(saved.waitForExistence(timeout: 10))
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(tabs.buttons["Mon espace"].waitForExistence(timeout: 15))
+        tabs.buttons["Mon espace"].tap()
+        XCTAssertTrue(saved.waitForExistence(timeout: 10), "Le favori doit persister après redémarrage")
+        saved.tap()
+        XCTAssertTrue(favorite.waitForExistence(timeout: 10))
+        XCTAssertEqual(favorite.label, "Retirer des favoris")
+        favorite.tap()
+        XCTAssertEqual(favorite.label, "Ajouter aux favoris")
     }
 
     func testAutomaticFollowsDarkSystem() {

@@ -147,7 +147,7 @@ struct NativeMathTabShell: UIViewControllerRepresentable {
         let controller = UITabBarController()
         controller.delegate = context.coordinator
         let home = UIHostingController(rootView: AnyView(ThemedTabRoot(appearance: appearance, content: HomeTabView(catalog: catalog).environmentObject(progress))))
-        let space = UIHostingController(rootView: AnyView(ThemedTabRoot(appearance: appearance, content: MySpaceView().environmentObject(progress))))
+        let space = UIHostingController(rootView: AnyView(ThemedTabRoot(appearance: appearance, content: MySpaceView(catalog: catalog).environmentObject(progress))))
         let settings = UIHostingController(rootView: AnyView(ThemedTabRoot(appearance: appearance, content: SettingsView().environmentObject(progress))))
         home.tabBarItem = UITabBarItem(title: "Accueil", image: UIImage(systemName: "house"), selectedImage: UIImage(systemName: "house.fill"))
         space.tabBarItem = UITabBarItem(title: "Mon espace", image: UIImage(systemName: "person.crop.circle"), selectedImage: UIImage(systemName: "person.crop.circle.fill"))
@@ -260,7 +260,7 @@ struct SiteHomeView: View {
                 }.clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
                 levelGroup("Collège", subtitle: "Construis des bases solides", levels: Array(Level.all.prefix(4)), tint: SitePalette.violet)
                 levelGroup("Lycée", subtitle: "Continue à progresser", levels: Array(Level.all.dropFirst(4)), tint: SitePalette.orange)
-                Label("Contenus disponibles progressivement. La progression reste sur cet appareil.", systemImage: "info.circle")
+                Label("Les vidéos nécessitent une connexion Internet ; tes progrès restent sur cet appareil.", systemImage: "info.circle")
                     .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
             }.frame(maxWidth: 950).padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 32)
         }.background(SiteBackground())
@@ -419,21 +419,18 @@ struct LegalInfoView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     SheetHero(title: page == .mentions ? "Mentions légales" : "Données personnelles", subtitle: "Informations disponibles directement dans l’app.", icon: page == .mentions ? "doc.text" : "hand.raised")
                     if page == .mentions {
-                        legalSection("À propos du site", "Le Quart d’Heure Maths est un site gratuit de vidéos et d’exercices de mathématiques, de la 6e à la Terminale.")
-                        legalSection("Éditeurs du site", "Florent Marty et Delphine Loze, professeurs de mathématiques, à titre personnel.\nContact : contact@lequartheuremaths.fr")
-                        legalSection("Hébergeur du site", "o2switch, 222-224 boulevard Gustave Flaubert, 63000 Clermont-Ferrand, France.")
-                        legalSection("Vidéos et droits", "Les vidéos sont hébergées sur YouTube (Google). Les vidéos, exercices et documents du site appartiennent à leurs auteurs. Ils peuvent servir en classe et pour réviser ; leur copie ou diffusion ailleurs nécessite une autorisation.")
-                        legalSection("À propos de cette application", "Ces informations décrivent le site et ses contenus. Les mentions propres à la distribution de l’application restent à préciser ; l’éditeur de l’application n’est pas identifié ici.")
+                        legalSection("Application officielle", "Le Quart d’Heure Maths est une application de ressources de mathématiques, de la 6e à la Terminale. Développement de l’application : Martin Berranger, à titre personnel.\nContact : contact@lequartheuremaths.fr")
+                        legalSection("Éditeurs du site", "Florent Marty et Delphine Loze, professeurs de mathématiques, éditent le site lequartheuremaths.fr à titre personnel.\nContact : contact@lequartheuremaths.fr")
+                        legalSection("Hébergement du site", "o2switch, 222-224 boulevard Gustave Flaubert, 63000 Clermont-Ferrand, France. Cet hébergement concerne le site web.")
+                        legalSection("Propriété intellectuelle", "Les contenus, vidéos, exercices et documents appartiennent à leurs auteurs. Leur utilisation en classe ou pour réviser est autorisée par les éditeurs du site ; leur copie ou diffusion ailleurs nécessite une autorisation.")
+                        legalSection("Services tiers", "Les vidéos sont proposées avec le lecteur YouTube. Leur disponibilité et leur fonctionnement dépendent de ce service et d’une connexion Internet.")
                     } else {
-                        legalSection("Dans cette application", "Le thème choisi et la progression des exercices sont conservés localement sur cet appareil. La connexion au compte et la synchronisation avec le site ne sont pas encore disponibles. Tu peux effacer la progression depuis Mon espace.")
-                        legalSection("Vidéos et liens extérieurs", "Les vidéos utilisent un lecteur YouTube intégré : lorsque le lecteur est affiché, YouTube peut recevoir des données techniques, notamment l’adresse IP. L’ouverture du site utilise ton navigateur. Les politiques de ces services s’appliquent.")
-                        legalSection("Sur le site", "Le site indique enregistrer la progression des élèves avec un code sous un identifiant calculé à partir de ce code, ainsi que certaines autres données selon le service utilisé. Ce fonctionnement concerne le site, pas une synchronisation dans cette bêta.")
-                        legalSection("Durées indiquées par le site", "Le site indique effacer chaque été les données de progression, fiches de contrôle et programmes de TP concernés. Les données liées aux demandes de code sont conservées tant que le code existe, et au plus tard un an après sa fin. Les comptages anonymes de pages sont conservés 400 jours.")
-                        legalSection("Accès et sécurité du site", "Le site indique que seuls ses professeurs accèdent aux données concernées, qu’elles sont hébergées en France et que certaines fiches sont chiffrées. Il précise aussi que l’hébergeur conserve temporairement un journal technique des connexions et que la protection contre les robots peut conserver une adresse brouillée pendant 24 heures au plus.")
-                        legalSection("Tes droits pour les données du site", "Tu peux, ou tes parents peuvent, demander l’accès à tes données ou leur effacement auprès de contact@lequartheuremaths.fr. Les élèves des classes concernées peuvent également s’adresser à leur professeur. En cas de désaccord, une réclamation peut être adressée à la CNIL.")
-                        legalSection("Cadre indiqué par le site", "Pour les classes des professeurs, le site est utilisé dans le cadre de l’enseignement avec l’accord de l’établissement. Pour les élèves extérieurs, il indique reposer sur l’accord d’un parent lors de la demande de code.")
+                        legalSection("Dans cette application", "Le thème, les favoris et les résultats des exercices sont conservés sur cet appareil pour personnaliser l’application et suivre tes progrès. Ils ne sont pas synchronisés avec le site. Tu peux effacer les résultats dans Mon espace et retirer chaque favori depuis son chapitre. La désinstallation peut effacer ces données ; une sauvegarde de l’appareil peut les conserver.")
+                        legalSection("Vidéos et liens extérieurs", "Lorsque tu ouvres une vidéo, le lecteur YouTube se connecte à ses serveurs. YouTube et Google peuvent recevoir des données techniques, notamment ton adresse IP, et utiliser des cookies ou identifiants selon leurs propres règles. L’ouverture du site utilise ton navigateur. Consulte les politiques de ces services pour connaître leurs pratiques.")
+                        legalSection("Sur le site", "Le site dispose de sa propre politique de données personnelles. Certaines fonctionnalités du site utilisent notamment un code élève et des données de progression ; ces fonctionnalités ne sont pas synchronisées avec l’application.")
+                        legalSection("Tes droits et contact", "Pour toute question concernant les données personnelles, contacte contact@lequartheuremaths.fr. Selon la situation, tu peux demander l’accès, la rectification ou l’effacement de tes données, ainsi que l’exercice de tes autres droits. Les parents peuvent accompagner les mineurs. Tu peux aussi adresser une réclamation à la CNIL.")
                     }
-                    Text("Informations du site reproduites à titre indicatif ; elles peuvent évoluer. Le site accessible depuis les réglages fait référence pour sa politique à jour.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
+                    Text("Les informations concernant le site peuvent évoluer : sa politique accessible depuis les réglages fait référence pour le site.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
                 }.frame(maxWidth: 700).padding(16).padding(.bottom, 20)
             }.background(SiteBackground())
             .navigationTitle(page == .mentions ? "Mentions légales" : "Données personnelles").navigationBarTitleDisplayMode(.inline)
@@ -574,7 +571,7 @@ struct LevelView: View {
                             }
                         }
                     }
-                    Text("Contenus disponibles progressivement. La progression reste sur cet appareil.")
+                    Text("La progression reste sur cet appareil.")
                         .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
                 }
             }.frame(maxWidth: 760).padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 32)
@@ -660,6 +657,7 @@ struct ChapterCard: View {
 }
 
 struct ChapterView: View {
+    @EnvironmentObject private var progress: LocalProgress
     let chapter: Chapter
     let exerciseFiles: [ExerciseFile]
     private var matchingFiles: [ExerciseFile] {
@@ -723,10 +721,19 @@ struct ChapterView: View {
                         }
                     }.padding(17).modifier(SiteCard())
                 }
-                Label("Certains cours et exercices ne sont pas encore disponibles dans cette bêta.", systemImage: "info.circle")
+                Label("Certains cours et exercices ne sont pas encore disponibles dans l’application.", systemImage: "info.circle")
                     .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 3)
             }.frame(maxWidth: 760).padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 32)
         }.background(SiteBackground()).navigationTitle(parts.title).navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button { progress.toggleFavorite(chapter.id) } label: {
+                    Image(systemName: progress.favorites.contains(chapter.id) ? "bookmark.fill" : "bookmark")
+                }
+                .accessibilityLabel(progress.favorites.contains(chapter.id) ? "Retirer des favoris" : "Ajouter aux favoris")
+                .accessibilityIdentifier("chapter.favorite")
+            }
+        }
     }
 }
 
@@ -1262,8 +1269,10 @@ struct SimpleCourseView: View {
 struct LocalAttempt: Codable { var attempts: Int; var solved: Bool }
 @MainActor final class LocalProgress: ObservableObject {
     @Published private(set) var records: [String: LocalAttempt]
+    @Published private(set) var favorites: Set<String>
     private let key = "local.progress.v1"
     init() {
+        favorites = Set(UserDefaults.standard.stringArray(forKey: "local.favorites.v1") ?? [])
         if let data = UserDefaults.standard.data(forKey: "local.progress.v1"),
            let value = try? JSONDecoder().decode([String: LocalAttempt].self, from: data) { records = value }
         else { records = [:] }
@@ -1274,23 +1283,51 @@ struct LocalAttempt: Codable { var attempts: Int; var solved: Bool }
         if let data = try? JSONEncoder().encode(records) { UserDefaults.standard.set(data, forKey: self.key) }
     }
     func reset() { records = [:]; UserDefaults.standard.removeObject(forKey: key) }
+    func toggleFavorite(_ chapterID: String) {
+        if favorites.contains(chapterID) { favorites.remove(chapterID) } else { favorites.insert(chapterID) }
+        UserDefaults.standard.set(Array(favorites).sorted(), forKey: "local.favorites.v1")
+    }
     var solvedCount: Int { records.values.filter(\.solved).count }
     var attemptCount: Int { records.values.reduce(0) { $0 + $1.attempts } }
 }
 struct MySpaceView: View {
+    @ObservedObject var catalog: Catalog
     @EnvironmentObject private var progress: LocalProgress
     @State private var confirm = false
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    SheetHero(title: "Mon espace", subtitle: "Ton compte et tes progrès, au même endroit.", icon: "person.crop.circle.fill")
+                    SheetHero(title: "Mon espace", subtitle: "Retrouve tes favoris et tes progrès.", icon: "person.crop.circle.fill")
+                    HStack { Text("Mes favoris").font(.title3.bold()); Spacer(); SiteBadge(title: "Sur cet appareil", icon: "bookmark") }
+                    if progress.favorites.isEmpty {
+                        Label("Ajoute un chapitre à tes favoris pour le retrouver ici.", systemImage: "bookmark")
+                            .font(.subheadline).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(18).modifier(SiteCard())
+                    } else {
+                        let favoriteChapters = catalog.chapters.filter { progress.favorites.contains($0.id) }
+                        ForEach(favoriteChapters) { chapter in
+                            NavigationLink { ChapterView(chapter: chapter, exerciseFiles: catalog.exerciseFiles) } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: "bookmark.fill").foregroundStyle(SitePalette.indigo).frame(width: 38, height: 38).background(SitePalette.indigo.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(chapterParts(chapter.chapitre).title).font(.headline).foregroundStyle(.primary)
+                                        Text(levelName(chapter.niveau) + " · " + chapter.section).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer(minLength: 0)
+                                    Image(systemName: "chevron.right").foregroundStyle(SitePalette.indigo)
+                                }.padding(16).modifier(SiteCard())
+                            }.buttonStyle(.plain).accessibilityIdentifier("favorite.\(chapter.id)")
+                        }
+                        if favoriteChapters.isEmpty {
+                            Text("Aucun chapitre favori n’est présent dans ce catalogue.").font(.subheadline).foregroundStyle(.secondary).padding(18).modifier(SiteCard())
+                        }
+                    }
                     Text("Mon compte").font(.title3.bold())
                     HStack(alignment: .top, spacing: 12) {
                         Image(systemName: "person.crop.circle.badge.clock").font(.title2).foregroundStyle(SitePalette.indigo)
                             .frame(width: 46, height: 46).background(SitePalette.indigo.opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("Connexion à venir").font(.headline)
+                            Text("Compte élève").font(.headline)
                             Text("La connexion avec un code élève et la synchronisation avec le site ne sont pas encore disponibles dans l’application.")
                                 .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         }
@@ -1343,7 +1380,7 @@ struct DesignPreviewView: View {
                     case "course":
                         if let course = sampleCourse() { SimpleCourseView(exercise: course) } else { Text("Cours indisponible") }
                     case "settings": SettingsView()
-                    case "progress": MySpaceView()
+                    case "progress": MySpaceView(catalog: catalog)
                     case "legal": LegalInfoView(page: .mentions)
                     case "privacy": LegalInfoView(page: .privacy)
                     default: SiteHomeView(catalog: catalog)
