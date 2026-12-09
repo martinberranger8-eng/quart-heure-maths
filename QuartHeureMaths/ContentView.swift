@@ -12,6 +12,7 @@ struct ExerciseDocument: Decodable { let exercices: [Exercise] }
 struct ExerciseRecord { let exercise: Exercise; let source: String }
 struct Exercise: Decodable {
     let sousPartie, type, enonce, reponse, choix, correction, image, variables, figure, aide: String
+    let tolerance: String
     let ref: String?
 }
 func canonicalChapter(_ s: String) -> String {
@@ -262,14 +263,28 @@ struct YouTubePlayer: UIViewRepresentable {
     }
 }
 
-// QCM statiques uniquement : les autres formats ne sont jamais corrigés au hasard.
-func supportedQCM(_ e: Exercise) -> Bool {
-    guard e.type.lowercased() == "qcm", e.variables.isEmpty, e.image.isEmpty, e.figure.isEmpty else { return false }
+// Pour éviter une correction erronée, seuls les formats de données compris intégralement sont proposés.
+func plainNumber(_ input: String) -> Double? {
+    let clean = input.replacingOccurrences(of: "[\\s\\u00A0\\u202F()%€]", with: "", options: .regularExpression)
+        .replacingOccurrences(of: "°C?$", with: "", options: .regularExpression)
+        .replacingOccurrences(of: "−", with: "-").replacingOccurrences(of: "–", with: "-")
+        .replacingOccurrences(of: ",", with: ".")
+    guard clean.range(of: "^[+-]?[0-9]+(\\.[0-9]+)?$", options: .regularExpression) != nil else { return nil }
+    return Double(clean)
+}
+func supportedExercise(_ e: Exercise) -> Bool {
+    guard e.variables.isEmpty, e.image.isEmpty, e.figure.isEmpty else { return false }
     let fields = [e.enonce, e.reponse, e.choix, e.aide, e.correction]
     guard !fields.contains(where: { $0.contains("{") || $0.contains("<") || $0.contains("$") || $0.contains("[") }) else { return false }
     let choices = e.choix.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-    let answer = e.reponse.trimmingCharacters(in: .whitespacesAndNewlines)
-    return choices.count >= 2 && Set(choices).count == choices.count && choices.filter { $0 == answer }.count == 1
+    let answers = e.reponse.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+    switch e.type.lowercased() {
+    case "qcm": return choices.count >= 2 && Set(choices).count == choices.count && choices.filter { $0 == e.reponse.trimmingCharacters(in: .whitespacesAndNewlines) }.count == 1
+    case "qcm-multiple": return choices.count >= 2 && Set(choices).count == choices.count && !answers.isEmpty && Set(answers).count == answers.count && answers.allSatisfy { choices.contains($0) }
+    case "vrai-faux": return !choices.isEmpty && choices.count == answers.count && answers.allSatisfy { ["V", "F"].contains(String($0.uppercased().prefix(1))) }
+    case "nombre": return plainNumber(e.reponse) != nil && (e.tolerance.isEmpty || (plainNumber(e.tolerance) ?? -1) >= 0)
+    default: return false
+    }
 }
 
 struct TopicExerciseView: View {
@@ -295,10 +310,10 @@ struct TopicExerciseView: View {
                         }
                     }
                 }
-                Section("QCM disponibles") {
-                    if exercises.isEmpty { Text("Aucun QCM compatible dans cette notion pour le moment.") }
+                Section("Exercices disponibles") {
+                    if exercises.isEmpty { Text("Aucun exercice compatible dans cette notion pour le moment.") }
                     ForEach(Array(exercises.enumerated()), id: \.offset) { index, exercise in
-                        NavigationLink("Exercice \(index + 1)") { StaticQCMView(record: exercise) }
+                        NavigationLink("Exercice \(index + 1)") { NativeExerciseView(record: exercise) }
                     }
                 }
                 if unsupported > 0 { Text("\(unsupported) autre(s) exercice(s) ne sont pas encore disponibles en natif.").font(.footnote).foregroundStyle(.secondary) }
@@ -319,38 +334,73 @@ struct TopicExerciseView: View {
                 let decoded = try JSONDecoder().decode(ExerciseDocument.self, from: data)
                 found += decoded.exercices.filter { canonicalChapter($0.sousPartie) == canonicalChapter(topic) }.map { ExerciseRecord(exercise: $0, source: file.fichier) }
             }
-            exercises = found.filter { supportedQCM($0.exercise) }
+            exercises = found.filter { supportedExercise($0.exercise) }
             courses = found.filter { supportedCourse($0.exercise) }
             unsupported = found.count - exercises.count - courses.count
         } catch { message = "Impossible de charger les exercices inclus dans l’application." }
     }
 }
 
-struct StaticQCMView: View {
+struct NativeExerciseView: View {
     let record: ExerciseRecord
     @EnvironmentObject private var progress: LocalProgress
     private var exercise: Exercise { record.exercise }
-    @State private var selection: String?
+    @State private var selected: Set<String> = []
+    @State private var answers: [Int: Bool] = [:]
+    @State private var number = ""
     @State private var checked = false
+    @State private var wasCorrect = false
     @State private var hint = false
-    var choices: [String] { exercise.choix.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty } }
+    private var kind: String { exercise.type.lowercased() }
+    private var choices: [String] { exercise.choix.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty } }
+    private var expected: [String] { exercise.reponse.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty } }
+    private var canVerify: Bool {
+        switch kind {
+        case "nombre": return plainNumber(number) != nil
+        case "vrai-faux": return answers.count == choices.count
+        default: return !selected.isEmpty
+        }
+    }
+    private func isCorrect() -> Bool {
+        switch kind {
+        case "nombre": guard let a = plainNumber(number), let b = plainNumber(exercise.reponse) else { return false }; return abs(a - b) <= (plainNumber(exercise.tolerance) ?? 0) + 1e-9
+        case "vrai-faux": return choices.indices.allSatisfy { answers[$0] == expected[$0].uppercased().hasPrefix("V") }
+        default: return selected == Set(expected)
+        }
+    }
     var body: some View {
         Form {
             Section { Text(exercise.enonce).font(.headline) }
             Section("Ta réponse") {
-                ForEach(choices, id: \.self) { choice in
-                    Button { selection = choice; checked = false } label: {
-                        Label(choice, systemImage: selection == choice ? "largecircle.fill.circle" : "circle")
-                    }.foregroundStyle(.primary)
+                if kind == "nombre" {
+                    TextField("Réponse", text: $number).keyboardType(.numbersAndPunctuation).onChange(of: number) { _ in checked = false }
+                } else if kind == "vrai-faux" {
+                    ForEach(Array(choices.enumerated()), id: \.offset) { index, choice in
+                        VStack(alignment: .leading) {
+                            Text(choice)
+                            HStack {
+                                Button { answers[index] = true; checked = false } label: { Label("Vrai", systemImage: answers[index] == true ? "largecircle.fill.circle" : "circle") }
+                                Button { answers[index] = false; checked = false } label: { Label("Faux", systemImage: answers[index] == false ? "largecircle.fill.circle" : "circle") }
+                            }.buttonStyle(.borderless)
+                        }
+                    }
+                } else {
+                    ForEach(choices, id: \.self) { choice in
+                        Button {
+                            checked = false
+                            if kind == "qcm" { selected = [choice] }
+                            else if selected.contains(choice) { selected.remove(choice) } else { selected.insert(choice) }
+                        } label: { Label(choice, systemImage: selected.contains(choice) ? "checkmark.circle.fill" : "circle") }
+                            .foregroundStyle(.primary)
+                    }
                 }
                 Button("Vérifier") {
-                    guard let selection else { return }
-                    checked = true
-                    progress.record(key: record.source + "|" + exerciseKey(exercise), correct: selection == exercise.reponse.trimmingCharacters(in: .whitespacesAndNewlines))
-                }.disabled(selection == nil)
+                    wasCorrect = isCorrect(); checked = true
+                    progress.record(key: record.source + "|" + exerciseKey(exercise), correct: wasCorrect)
+                }.disabled(!canVerify)
             }
             if checked {
-                Section(selection == exercise.reponse.trimmingCharacters(in: .whitespacesAndNewlines) ? "Bonne réponse" : "Ce n’est pas encore ça") {
+                Section(wasCorrect ? "Bonne réponse" : "Ce n’est pas encore ça") {
                     Text(exercise.correction.isEmpty ? "Réponse : \(exercise.reponse)" : exercise.correction)
                 }
             }
@@ -364,7 +414,7 @@ struct StaticQCMView: View {
 // Référence fixe lorsqu’elle existe ; sinon FNV-1a sur les unités UTF-16, comme le site.
 func exerciseKey(_ exercise: Exercise) -> String {
     if let ref = exercise.ref?.lowercased(), ref.range(of: "^[0-9a-f]{8}$", options: .regularExpression) != nil { return ref }
-    let text = ["qcm", exercise.enonce, exercise.choix, exercise.reponse]
+    let text = [exercise.type.lowercased(), exercise.enonce, exercise.choix, exercise.reponse]
         .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.joined(separator: "\u{1}")
     var hash: UInt32 = 0x811c9dc5
     for unit in text.utf16 { hash = (hash ^ UInt32(unit)) &* 0x01000193 }

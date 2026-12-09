@@ -35,7 +35,7 @@ private data class Topic(val title: String, val videos: List<String>)
 private data class ExerciseFile(val name: String, val level: String, val chapter: String)
 private data class Exercise(val topic: String, val type: String, val prompt: String, val answer: String,
     val choices: String, val correction: String, val image: String, val variables: String, val figure: String, val hint: String,
-    val ref: String, val source: String)
+    val ref: String, val source: String, val tolerance: String)
 private data class CatalogData(val chapters: List<Chapter>, val files: List<ExerciseFile>)
 private data class Level(val id: String, val label: String)
 private val levels = listOf(Level("6e", "6ème"), Level("5e", "5ème"), Level("4e", "4ème"), Level("3e", "3ème"), Level("2nd", "Seconde"), Level("1ere", "Première"), Level("Terminale", "Terminale"))
@@ -67,15 +67,28 @@ private suspend fun fetchExercises(context: Context, files: List<ExerciseFile>, 
         val json = JSONObject(context.assets.open("exercices/${file.name}.json").bufferedReader(Charsets.UTF_8).use { it.readText() }).getJSONArray("exercices")
             (0 until json.length()).map { i -> json.getJSONObject(i).let { e ->
                 Exercise(e.getString("sousPartie"), e.getString("type"), e.getString("enonce"), e.getString("reponse"),
-                    e.getString("choix"), e.getString("correction"), e.getString("image"), e.getString("variables"), e.getString("figure"), e.getString("aide"), e.optString("ref", ""), file.name)
+                    e.getString("choix"), e.getString("correction"), e.getString("image"), e.getString("variables"), e.getString("figure"), e.getString("aide"), e.optString("ref", ""), file.name, e.getString("tolerance"))
             } }.filter { canonical(it.topic) == canonical(topic) }
     }
 }
-private fun isSimpleQCM(e: Exercise): Boolean {
-    val parts = e.choices.split("|").map { it.trim() }.filter { it.isNotEmpty() }
+private fun plainNumber(input: String): Double? {
+    val clean = input.replace(Regex("[\\s\\u00A0\\u202F()%€]"), "")
+        .replace(Regex("°C?$"), "").replace("−", "-").replace("–", "-").replace(",", ".")
+    return clean.takeIf { it.matches(Regex("[+-]?[0-9]+(\\.[0-9]+)?")) }?.toDoubleOrNull()
+}
+private fun isSupportedExercise(e: Exercise): Boolean {
+    if (e.variables.isNotEmpty() || e.image.isNotEmpty() || e.figure.isNotEmpty()) return false
     val fields = listOf(e.prompt, e.answer, e.choices, e.hint, e.correction)
-    return e.type.equals("qcm", true) && e.variables.isEmpty() && e.image.isEmpty() && e.figure.isEmpty() &&
-        fields.none { f -> listOf("{", "<", "\$", "[").any { f.contains(it) } } && parts.size >= 2 && parts.toSet().size == parts.size && parts.count { it == e.answer.trim() } == 1
+    if (fields.any { f -> listOf("{", "<", "\$", "[").any { f.contains(it) } }) return false
+    val choices = e.choices.split("|").map { it.trim() }.filter { it.isNotEmpty() }
+    val answers = e.answer.split("|").map { it.trim() }.filter { it.isNotEmpty() }
+    return when (e.type.lowercase(Locale.ROOT)) {
+        "qcm" -> choices.size >= 2 && choices.toSet().size == choices.size && choices.count { it == e.answer.trim() } == 1
+        "qcm-multiple" -> choices.size >= 2 && choices.toSet().size == choices.size && answers.isNotEmpty() && answers.toSet().size == answers.size && answers.all { it in choices }
+        "vrai-faux" -> choices.isNotEmpty() && choices.size == answers.size && answers.all { it.uppercase(Locale.ROOT).firstOrNull() in listOf('V', 'F') }
+        "nombre" -> plainNumber(e.answer) != null && (e.tolerance.isEmpty() || (plainNumber(e.tolerance) ?: -1.0) >= 0)
+        else -> false
+    }
 }
 
 private fun youtubeId(raw: String): String? {
@@ -140,7 +153,7 @@ class MainActivity : ComponentActivity() {
             try {
                 val matched = files.filter { it.level == c.level && canonical(it.chapter) == canonical(c.title) }
                 val all = fetchExercises(context, matched, t.title)
-                exercises = all.filter(::isSimpleQCM); courses = all.filter(::isSimpleCourse); missingCount = all.size - exercises.size - courses.size
+                exercises = all.filter(::isSupportedExercise); courses = all.filter(::isSimpleCourse); missingCount = all.size - exercises.size - courses.size
             } catch (_: Exception) { exercisesError = true }
             exercisesLoading = false
         }
@@ -174,7 +187,7 @@ class MainActivity : ComponentActivity() {
             course != null -> LazyColumn(contentPadding = padding) {
                 item { Text(readableCourse(course!!.prompt), modifier = Modifier.padding(20.dp), style = MaterialTheme.typography.bodyLarge) }
             }
-            exercise != null -> StaticQCM(exercise!!, progress, Modifier.padding(padding))
+            exercise != null -> NativeExercise(exercise!!, progress, Modifier.padding(padding))
             topic != null -> LazyColumn(contentPadding = padding) {
                 item { Text("Les résultats sont enregistrés sur cet appareil uniquement ; ils ne sont pas synchronisés avec le site.", modifier = Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall) }
                 if (exercisesLoading) item { CircularProgressIndicator(Modifier.padding(16.dp)) }
@@ -186,7 +199,7 @@ class MainActivity : ComponentActivity() {
                             TextButton(onClick = { course = courses[index] }, modifier = Modifier.fillMaxWidth()) { Text("Étape ${index + 1} →") }
                         }
                     }
-                    if (exercises.isEmpty()) item { Text("Aucun QCM compatible dans cette notion pour le moment.", modifier = Modifier.padding(16.dp)) }
+                    if (exercises.isEmpty()) item { Text("Aucun exercice compatible dans cette notion pour le moment.", modifier = Modifier.padding(16.dp)) }
                     items(exercises.size) { index ->
                         TextButton(onClick = { exercise = exercises[index] }, modifier = Modifier.fillMaxWidth()) { Text("Exercice ${index + 1} →") }
                     }
@@ -265,25 +278,49 @@ class MainActivity : ComponentActivity() {
     }, onRelease = { it.stopLoading(); it.destroy() })
 }
 
-@Composable private fun StaticQCM(exercise: Exercise, progress: LocalProgress, modifier: Modifier = Modifier) {
-    var selected by remember(exercise) { mutableStateOf<String?>(null) }
+@Composable private fun NativeExercise(exercise: Exercise, progress: LocalProgress, modifier: Modifier = Modifier) {
+    val kind = exercise.type.lowercase(Locale.ROOT)
+    var selected by remember(exercise) { mutableStateOf(setOf<String>()) }
+    val answers = remember(exercise) { mutableStateMapOf<Int, Boolean>() }
+    var number by remember(exercise) { mutableStateOf("") }
     var checked by remember(exercise) { mutableStateOf(false) }
+    var wasCorrect by remember(exercise) { mutableStateOf(false) }
     var hint by remember(exercise) { mutableStateOf(false) }
     val choices = exercise.choices.split("|").map { it.trim() }.filter { it.isNotEmpty() }
+    val expected = exercise.answer.split("|").map { it.trim() }.filter { it.isNotEmpty() }
+    val canVerify = when (kind) { "nombre" -> plainNumber(number) != null; "vrai-faux" -> answers.size == choices.size; else -> selected.isNotEmpty() }
     LazyColumn(modifier = modifier, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { Text(exercise.prompt, style = MaterialTheme.typography.titleMedium) }
-        items(choices) { choice ->
-            Row(Modifier.fillMaxWidth()) {
-                RadioButton(selected = selected == choice, onClick = { selected = choice; checked = false })
-                TextButton(onClick = { selected = choice; checked = false }) { Text(choice) }
+        when (kind) {
+            "nombre" -> item { OutlinedTextField(value = number, onValueChange = { number = it; checked = false }, label = { Text("Réponse") }, singleLine = true) }
+            "vrai-faux" -> items(choices.size) { index ->
+                Column {
+                    Text(choices[index])
+                    Row {
+                        RadioButton(selected = answers[index] == true, onClick = { answers[index] = true; checked = false }); Text("Vrai", Modifier.padding(top = 12.dp))
+                        RadioButton(selected = answers[index] == false, onClick = { answers[index] = false; checked = false }); Text("Faux", Modifier.padding(top = 12.dp))
+                    }
+                }
+            }
+            else -> items(choices) { choice ->
+                Row(Modifier.fillMaxWidth()) {
+                    val choose = { checked = false; selected = if (kind == "qcm") setOf(choice) else if (choice in selected) selected - choice else selected + choice }
+                    if (kind == "qcm") RadioButton(selected = choice in selected, onClick = choose)
+                    else Checkbox(checked = choice in selected, onCheckedChange = { choose() })
+                    TextButton(onClick = choose) { Text(choice) }
+                }
             }
         }
-        item { Button(enabled = selected != null, onClick = {
-            checked = true
-            progress.record(exercise.source + "|" + exerciseKey(exercise), selected == exercise.answer.trim())
+        item { Button(enabled = canVerify, onClick = {
+            wasCorrect = when (kind) {
+                "nombre" -> kotlin.math.abs((plainNumber(number) ?: Double.NaN) - (plainNumber(exercise.answer) ?: Double.NaN)) <= (plainNumber(exercise.tolerance) ?: 0.0) + 1e-9
+                "vrai-faux" -> choices.indices.all { answers[it] == expected[it].uppercase(Locale.ROOT).startsWith("V") }
+                else -> selected == expected.toSet()
+            }
+            checked = true; progress.record(exercise.source + "|" + exerciseKey(exercise), wasCorrect)
         }) { Text("Vérifier") } }
         if (checked) item {
-            Text(if (selected == exercise.answer.trim()) "Bonne réponse" else "Ce n’est pas encore ça", style = MaterialTheme.typography.titleMedium)
+            Text(if (wasCorrect) "Bonne réponse" else "Ce n’est pas encore ça", style = MaterialTheme.typography.titleMedium)
             Text(exercise.correction.ifEmpty { "Réponse : ${exercise.answer}" })
         }
         if (exercise.hint.isNotEmpty()) item {
@@ -296,7 +333,7 @@ class MainActivity : ComponentActivity() {
 private fun exerciseKey(e: Exercise): String {
     val ref = e.ref.trim().lowercase(Locale.ROOT)
     if (ref.matches(Regex("[0-9a-f]{8}"))) return ref
-    val text = listOf("qcm", e.prompt.trim(), e.choices.trim(), e.answer.trim()).joinToString("\u0001")
+    val text = listOf(e.type.lowercase(Locale.ROOT), e.prompt.trim(), e.choices.trim(), e.answer.trim()).joinToString("\u0001")
     var hash = 0x811c9dc5L
     for (c in text) hash = ((hash xor c.code.toLong()) * 0x01000193L) and 0xffffffffL
     return "%08x".format(hash)
