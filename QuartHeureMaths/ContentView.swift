@@ -133,8 +133,8 @@ struct ContentView: View {
         .tint(SitePalette.indigo)
         .preferredColorScheme(selectedScheme)
         .environmentObject(progress)
-        .sheet(isPresented: $showingProgress) { ProgressSummaryView().environmentObject(progress) }
-        .sheet(isPresented: $showingSettings) { SettingsView().environmentObject(progress) }
+        .sheet(isPresented: $showingProgress) { ProgressSummaryView().environmentObject(progress).preferredColorScheme(selectedScheme) }
+        .sheet(isPresented: $showingSettings) { SettingsView().environmentObject(progress).preferredColorScheme(selectedScheme) }
         .task { await catalog.load() }
     }
 }
