@@ -329,8 +329,8 @@ class MainActivity : ComponentActivity() {
         item { Text(exercise.prompt, style = MaterialTheme.typography.titleMedium) }
         items(choices) { choice ->
             Row(Modifier.fillMaxWidth()) {
-                RadioButton(selected = selected == choice, onClick = { selected = choice; checked = false; saved = false; saveError = false })
-                TextButton(onClick = { selected = choice; checked = false; saved = false; saveError = false }) { Text(choice) }
+                RadioButton(selected = selected == choice, enabled = !saving, onClick = { selected = choice; checked = false; saved = false; saveError = false })
+                TextButton(enabled = !saving, onClick = { selected = choice; checked = false; saved = false; saveError = false }) { Text(choice) }
             }
         }
         item {
@@ -429,7 +429,7 @@ private fun exerciseKey(e: Exercise): String {
     return "%08x".format(hash)
 }
 private suspend fun sendExercise(id: String, e: Exercise, correct: Boolean) = withContext(Dispatchers.IO) {
-    fun post(path: String, body: JSONObject, requireOk: Boolean) {
+    fun post(path: String, body: JSONObject) {
         val connection = URL("https://lequartheuremaths.fr$path").openConnection() as HttpURLConnection
         connection.requestMethod = "POST"; connection.connectTimeout = 15000; connection.readTimeout = 15000
         connection.doOutput = true; connection.setRequestProperty("Content-Type", "application/json")
@@ -437,11 +437,11 @@ private suspend fun sendExercise(id: String, e: Exercise, correct: Boolean) = wi
             connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             check(connection.responseCode in 200..299)
             val result = JSONObject(connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() })
-            check(!result.has("erreur") && (!requireOk || result.optBoolean("ok", false)))
+            check(!result.has("erreur") && result.optBoolean("ok", false))
         } finally { connection.disconnect() }
     }
-    post("/api/connexion-code.php", JSONObject().put("id", id), true)
-    post("/api/progression.php", JSONObject().put("a", "ex").put("id", id).put("f", e.source).put("k", exerciseKey(e)).put("ok", correct), false)
+    post("/api/connexion-code.php", JSONObject().put("id", id))
+    post("/api/progression.php", JSONObject().put("a", "ex").put("id", id).put("f", e.source).put("k", exerciseKey(e)).put("ok", correct))
 }
 
 private fun isSimpleCourse(e: Exercise): Boolean = e.type.equals("cours", true) && e.variables.isEmpty() &&

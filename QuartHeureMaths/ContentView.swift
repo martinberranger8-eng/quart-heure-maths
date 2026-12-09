@@ -259,7 +259,11 @@ struct YouTubePlayer: UIViewRepresentable {
         web.scrollView.isScrollEnabled = false
         return web
     }
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    final class Coordinator { var loadedID: String? }
     func updateUIView(_ view: WKWebView, context: Context) {
+        guard context.coordinator.loadedID != videoID else { return }
+        context.coordinator.loadedID = videoID
         // ID is restricted to YouTube's 11-character alphabet by youtubeID(_:).
         let html = """
         <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
@@ -353,7 +357,7 @@ struct StaticQCMView: View {
                 ForEach(choices, id: \.self) { choice in
                     Button { selection = choice; checked = false; saveError = nil; saved = false } label: {
                         Label(choice, systemImage: selection == choice ? "largecircle.fill.circle" : "circle")
-                    }.foregroundStyle(.primary)
+                    }.foregroundStyle(.primary).disabled(saving)
                 }
                 Button(saving ? "Enregistrement…" : "Vérifier") {
                     checked = true; saved = false; saveError = nil
@@ -451,7 +455,7 @@ private func studentID(_ code: String) throws -> String {
             let (data, response) = try await URLSession.shared.data(for: request)
             guard let response = response as? HTTPURLResponse, (200..<300).contains(response.statusCode),
                   let object = try JSONSerialization.jsonObject(with: data) as? [String: Any], object["erreur"] == nil else { throw URLError(.badServerResponse) }
-            if path.contains("connexion-code"), object["ok"] as? Bool != true { throw URLError(.userAuthenticationRequired) }
+            guard object["ok"] as? Bool == true else { throw URLError(.badServerResponse) }
         }
         try await post("/api/connexion-code.php", ["id": id])
         try await post("/api/progression.php", ["a": "ex", "id": id, "f": record.source, "k": exerciseKey(record.exercise), "ok": correct])
