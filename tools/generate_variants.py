@@ -73,7 +73,13 @@ def render(s,env, allow_brackets=False):
     if '[[forme' in s:
         if 'forme' not in env or Fraction(env['forme']).denominator != 1: raise Unsupported()
         selected=int(env['forme'])
-        s=re.sub(r'\[\[forme\s+(\d+)\]\]([\s\S]*?)\[\[/forme\]\]', lambda m: m.group(2).strip('\n') if int(m.group(1))==selected else '', s)
+        def select_block(match):
+            pieces = re.split(r'\[\[forme\s+(\d+)\]\]', match.group(0)[:-len('[[/forme]]')])
+            for i in range(1, len(pieces), 2):
+                if int(pieces[i]) == selected:
+                    return pieces[i + 1].removeprefix('\n').removesuffix('\n')
+            return ''
+        s=re.sub(r'\[\[forme\s+\d+\]\][\s\S]*?\[\[/forme\]\]', select_block, s)
         if '[[forme' in s or '[[/forme]]' in s: raise Unsupported()
     if any(x in s for x in ('$', '<', '\\')) or ('[' in s and not allow_brackets): raise Unsupported()
     def replace(m):

@@ -6,6 +6,12 @@ on:
 permissions:
   contents: read
 jobs:
+  logique:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tests du générateur
+        run: python3 -m unittest discover -s tests -v
   ios:
     runs-on: macos-15
     steps:
