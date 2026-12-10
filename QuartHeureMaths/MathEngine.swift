@@ -18,14 +18,14 @@ enum MathExpression {
             .replacingOccurrences(of: "÷", with: "/")
             .replacingOccurrences(of: "−", with: "-").replacingOccurrences(of: "–", with: "-")
             .replacingOccurrences(of: "[", with: "(").replacingOccurrences(of: "]", with: ")")
-        let exposants = "⁻⁰¹²³⁴⁵⁶⁷⁸⁹"
-        let chiffres = "-0123456789"
-        if let regex = try? NSRegularExpression(pattern: "[\(exposants)]+") {
+        let exposants = Array("⁻⁰¹²³⁴⁵⁶⁷⁸⁹")
+        let chiffres = Array("-0123456789")
+        if let regex = try? NSRegularExpression(pattern: "[⁻⁰¹²³⁴⁵⁶⁷⁸⁹]+") {
             let ns = s as NSString
             let matches = regex.matches(in: s, range: NSRange(location: 0, length: ns.length)).reversed()
             for match in matches {
                 let run = ns.substring(with: match.range)
-                let mapped = run.map { c in String(digits[String(exposants).firstIndex(of: c).map { exposants.distance(from: exposants.startIndex, to: $0) } ?? 0]) }.joined()
+                let mapped = run.map { c in String(chiffres[exposants.firstIndex(of: c) ?? 0]) }.joined()
                 s = ns.replacingCharacters(in: match.range, with: "^(" + mapped + ")")
             }
         }

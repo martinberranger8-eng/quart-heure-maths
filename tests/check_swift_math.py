@@ -9,7 +9,7 @@ moteur = (Path(__file__).resolve().parents[1] / 'QuartHeureMaths/MathEngine.swif
 def extract(start, end, text=None):
     s = text if text is not None else source
     a = s.index(start); return s[a:s.index(end,a)]
-code = 'import Foundation\n' + extract('// --- moteur ---', '// --- interface math ---', moteur) + extract('func plainNumber(', 'struct CompletionField') + extract('func completionEqual(', 'func supportedExercise') + extract('struct CourseBlock:', 'struct CourseText:') + r'''
+code = 'import Foundation\n' + extract('// --- moteur ---', '// --- interface math ---', moteur) + extract('func plainNumber(', 'struct CompletionField') + extract('func completionEqual(', 'func supportedExercise') + extract('func erreurWhyOptions(', 'func typeLabel') + extract('struct CourseBlock:', 'struct CourseText:') + r'''
 assert(completionEqual("-5/6", "−5/6", fraction: true))
 assert(completionEqual("5/-6", "−5/6", fraction: true))
 assert(!completionEqual("-10/12", "−5/6", fraction: true))
