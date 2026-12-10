@@ -50,7 +50,7 @@ adb('shell','am','force-stop','fr.lequartheuremaths.app');adb('shell','am','star
 tap(node('Réglages'));preference('dark');brightness(True)
 tap(node('Automatique'));preference('automatic')
 # Legal buttons may require a short scroll in settings.
-adb('shell','input','swipe','500','1500','500','600','400')
+adb('shell','input','swipe','160','460','160','180','400')
 tap(node('Mentions légales'));node('Application officielle');node('Fermer');tap(node('Fermer'))
 tap(node('Données personnelles'));node('Dans cette application');tap(node('Fermer'))
 tap(node('Accueil'));tap(node('6ème'));tap(node(chapter['chapitre']));node('Les notions du chapitre')
