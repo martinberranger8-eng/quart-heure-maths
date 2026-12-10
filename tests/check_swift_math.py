@@ -31,15 +31,11 @@ assert(!protégé.contains("\\[") && protégé.contains("\u{E000}"), "protégé 
 assert(courseBlocks("Intro \\[image\\] gardée").map(\.kind) == ["text"], "balise littérale mal protégée")
 let entreeCas = "Les demi-droites \\[E[D]) et \\[E[F])"
 let protégéCas = protegerMath(entreeCas)
-print("DIAG scalaires protégé :", protégéCas.unicodeScalars.map { $0.value })
-print("DIAG protégé brut :", protégéCas)
 let regexCas = try! NSRegularExpression(pattern: "\\[([^\\[\\]]+)\\]")
 let nsCas = protégéCas as NSString
 let matchesCas = regexCas.matches(in: protégéCas, range: NSRange(location: 0, length: nsCas.length))
-print("DIAG nb matches :", matchesCas.count, matchesCas.map { nsCas.substring(with: $0.range) })
 let pp = completionPieces(entreeCas)
-print("DIAG pièces :", pp.map { $0.map { "\($0.text)|\($0.field != nil)" } } ?? "nil")
-assert(pp != nil && pp?.count == 4, "pièces : \(pp?.map { $0.text } ?? [])")
+assert(false, "DIAG || protégé: \(protégéCas.unicodeScalars.map { $0.value }) || matches: \(matchesCas.count)\(matchesCas.map { nsCas.substring(with: $0.range) }) || pièces: \(pp.map { $0.map { "\($0.text)|\(String($0.field != nil))" } } ?? "nil")")
 assert(pp?[0].text == "Les demi-droites [E", "préfixe : \(pp?.first?.text ?? "?")")
 assert(pp?[1].field?.choices == ["D"], "choix : \(pp?[1].field?.choices ?? [])")
 assert(pp?[2].text == ") et [E[F])", "fin : \(pp?.last?.text ?? "?")")
