@@ -5,9 +5,11 @@ import subprocess
 import tempfile
 
 source = (Path(__file__).resolve().parents[1] / 'QuartHeureMaths/ContentView.swift').read_text(encoding='utf8')
-def extract(start, end):
-    a = source.index(start); return source[a:source.index(end,a)]
-code = 'import Foundation\n' + extract('func plainNumber(', 'struct CompletionField') + extract('func completionEqual(', 'func supportedExercise') + extract('struct CourseBlock:', 'struct CourseText:') + r'''
+moteur = (Path(__file__).resolve().parents[1] / 'QuartHeureMaths/MathEngine.swift').read_text(encoding='utf8')
+def extract(start, end, text=None):
+    s = text if text is not None else source
+    a = s.index(start); return s[a:s.index(end,a)]
+code = 'import Foundation\n' + extract('// --- moteur ---', '// --- interface math ---', moteur) + extract('func plainNumber(', 'struct CompletionField') + extract('func completionEqual(', 'func supportedExercise') + extract('struct CourseBlock:', 'struct CourseText:') + r'''
 assert(completionEqual("-5/6", "−5/6", fraction: true))
 assert(completionEqual("5/-6", "−5/6", fraction: true))
 assert(!completionEqual("-10/12", "−5/6", fraction: true))
@@ -22,7 +24,22 @@ assert(fractionAnswer("f: 1/0") == nil)
 let blocks = courseBlocks("Introduction\n[retenir]Important[image]Suite[/retenir][exemple]Texte[/exemple]Fin")
 assert(blocks.map(\.kind) == ["text", "retenir", "image", "retenir", "exemple", "text"])
 assert(blocks.map(\.text) == ["Introduction", "Important", "", "Suite", "Texte", "Fin"])
-print("Tests des réponses et blocs de cours Swift réussis.")
+// Moteur de variables du site : tirage, substitution et égalité d'expressions.
+let env1 = tirerVariables("a=2..2 ; b=3|5 ; c=a*10")
+assert(env1["a"] == 2 && env1["c"] == 20 && (env1["b"] == 3 || env1["b"] == 5))
+assert(substituerMath("Somme : {a*b} et {a+1}", env: ["a": 3, "b": 4]) == "Somme : 12 et 4")
+assert(substituerMath("$\\dfrac{{a}}{{b}}$", env: ["a": 1, "b": 2]) == "$\\dfrac{{1}}{{2}}$")
+assert(substituerMath("{a}x^2 - {b+c}x", env: ["a": 3, "b": 2, "c": 5]) == "3x^2 - 7x")
+assert(expressionsMathEgales("3x^2-7x+12", "3x^2 - 7x + 12") == true)
+assert(expressionsMathEgales("3x+5", "3x+6") == false)
+assert(expressionsMathEgales("2(x+3)", "2x+6") == true)
+assert(expressionsMathEgales("2((", "x") == nil)
+assert(formaterNombreMath(2.5, enFormule: false) == "2,5")
+assert(formaterNombreMath(123456789, enFormule: true) == "123456789")
+let formes = appliquerFormes("[[forme 1]]A\n[[/forme]] [[forme 2]]B\n[[/forme]]", env: ["forme": 2])
+assert(formes == "B", "formes : \(formes)")
+assert(erreurWhyOptions("Pourquoi ? [*Il fallait ajouter ; Diviser ; Soustraire]")?.answer == "Il fallait ajouter")
+print("Tests des réponses, du moteur de variables et des blocs de cours Swift réussis.")
 '''
 with tempfile.TemporaryDirectory() as d:
     path=Path(d)/'MathAnswersTest.swift'; path.write_text(code,encoding='utf8')

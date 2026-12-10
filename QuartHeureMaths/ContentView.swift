@@ -22,6 +22,15 @@ struct Exercise: Decodable {
         Exercise(sousPartie: sousPartie, type: type, enonce: v.enonce, reponse: v.reponse, choix: v.choix,
                  correction: v.correction, image: image, variables: "", figure: figure, aide: v.aide, tolerance: tolerance, ref: ref)
     }
+    // Tirage appliqué : {a}, {a*b}… remplacés par leurs valeurs (moteur du site).
+    func withVariables(_ env: [String: Double]) -> Exercise {
+        guard !env.isEmpty else { return self }
+        return Exercise(sousPartie: sousPartie, type: type, enonce: substituerMath(enonce, env: env),
+                        reponse: substituerMath(reponse, env: env), choix: substituerMath(choix, env: env),
+                        correction: substituerMath(correction, env: env), image: substituerMath(image, env: env),
+                        variables: variables, figure: figure, aide: substituerMath(aide, env: env),
+                        tolerance: substituerMath(tolerance, env: env), ref: ref)
+    }
 }
 func canonicalChapter(_ s: String) -> String {
     s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR"))
@@ -1227,7 +1236,7 @@ struct ChapterView: View {
                 ForEach(Array(chapter.sousParties.enumerated()), id: \.offset) { index, topic in
                     VStack(alignment: .leading, spacing: 14) {
                         NavigationLink {
-                            TopicExerciseView(topic: topic.label, files: matchingFiles)
+                            TopicExerciseView(topic: topic.label, files: matchingFiles, videos: topic.videos.compactMap { youtubeID($0) })
                         } label: {
                             HStack(alignment: .center, spacing: 14) {
                                 Text("\(index + 1)").font(.headline.bold()).foregroundStyle(Color(uiColor: .systemBackground))
@@ -1251,24 +1260,8 @@ struct ChapterView: View {
                                 Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(tint)
                             }.contentShape(Rectangle())
                         }.buttonStyle(.plain)
-                        let videos = topic.videos.compactMap { youtubeID($0) }
-                        if !videos.isEmpty {
-                            Divider()
-                            ForEach(Array(videos.enumerated()), id: \.offset) { videoIndex, videoID in
-                                NavigationLink { VideoPlayerView(videoID: videoID) } label: {
-                                    HStack {
-                                        Image(systemName: "play.rectangle.fill").foregroundStyle(Color(red: 0.85, green: 0.22, blue: 0.27))
-                                        Text(videos.count == 1 ? "Regarder la vidéo" : "Regarder la vidéo \(videoIndex + 1)").font(.subheadline.weight(.semibold))
-                                        Spacer()
-                                        Image(systemName: "arrow.up.right").font(.caption)
-                                    }.foregroundStyle(SitePalette.indigo).padding(.vertical, 3)
-                                }.buttonStyle(.plain)
-                            }
-                        }
                     }.padding(17).modifier(SiteCard())
                 }
-                Label("Certains cours et exercices ne sont pas encore disponibles dans l’application.", systemImage: "info.circle")
-                    .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 3)
             }.frame(maxWidth: 760).padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 32)
         }.background(SiteBackground()).navigationTitle(parts.title).navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -1433,11 +1426,14 @@ func completionEqual(_ actual: String, _ expected: String, fraction: Bool = fals
     if let expectedNumber = plainNumber(expected) { return plainNumber(actual).map { abs($0 - expectedNumber) <= 1e-9 } ?? false }
     return actual.trimmingCharacters(in: .whitespacesAndNewlines).folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR")) == expected.trimmingCharacters(in: .whitespacesAndNewlines).folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR"))
 }
+// Comme sur le site : tout le contenu est affiché. Les exercices dont la saisie
+// n'a pas de sens sur l'écran (figures à tracer, console Python) restent lisibles
+// en consultation dans la page de la notion.
 func supportedExercise(_ e: Exercise) -> Bool {
-    guard e.variables.isEmpty, e.figure.isEmpty else { return false }
-    if !e.image.isEmpty && courseImage(e.image) == nil { return false }
+    guard e.figure.isEmpty else { return false }
+    if !e.image.isEmpty && courseImage(e.image) == nil && remoteImageURL(e.image) == nil { return false }
     let fields = [e.enonce, e.reponse, e.choix, e.aide, e.correction]
-    guard !fields.contains(where: { $0.contains("[image]") || $0.contains("{") || $0.contains("<") || $0.contains("$") || $0.contains("\\") }) else { return false }
+    guard !fields.contains(where: { $0.contains("[image]") }) else { return false }
     let kind = e.type.lowercased()
     if kind == "completer" { return completionPieces(e.choix) != nil }
     if kind != "ordre" && kind != "associer" && fields.contains(where: { $0.contains("[") }) { return false }
@@ -1452,7 +1448,39 @@ func supportedExercise(_ e: Exercise) -> Bool {
     case "qcm-multiple": return choices.count >= 2 && Set(choices).count == choices.count && !answers.isEmpty && Set(answers).count == answers.count && answers.allSatisfy { choices.contains($0) }
     case "vrai-faux": return !choices.isEmpty && choices.count == answers.count && answers.allSatisfy { ["V", "F"].contains(String($0.uppercased().prefix(1))) }
     case "nombre": return plainNumber(e.reponse) != nil && (e.tolerance.isEmpty || (plainNumber(e.tolerance) ?? -1) >= 0)
+    case "expression", "factoriser": return e.choix.isEmpty && !e.reponse.isEmpty && (try? MathExpression.compile(e.reponse)) != nil
+    case "erreur":
+        let marquées = choices.filter { $0.hasPrefix("*") }
+        guard let why = erreurWhyOptions(e.reponse), choices.count >= 2, marquées.count == 1, Set(choices).count == choices.count else { return false }
+        return Set(why.options).count == why.options.count && why.options.count >= 2
     default: return false
+    }
+}
+
+// « Pourquoi ? [*…; …] » : la deuxième question d'un exercice « trouve l'erreur ».
+func erreurWhyOptions(_ reponse: String) -> (options: [String], answer: String)? {
+    guard let start = reponse.firstIndex(of: "["), let end = reponse.firstIndex(of: "]"), start < end else { return nil }
+    let content = reponse[reponse.index(after: start)..<end]
+    let parts = content.components(separatedBy: ";").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+    let marked = parts.filter { $0.hasPrefix("*") }
+    guard marked.count == 1 else { return nil }
+    let answer = String(marked[0].dropFirst()).trimmingCharacters(in: .whitespacesAndNewlines)
+    let options = parts.map { $0.hasPrefix("*") ? String($0.dropFirst()).trimmingCharacters(in: .whitespacesAndNewlines) : $0 }
+    guard !answer.isEmpty, Set(options).count == options.count, options.count >= 2 else { return nil }
+    return (options, answer)
+}
+
+func typeLabel(_ type: String) -> String {
+    switch type.lowercased() {
+    case "tracer": return "Tracer"
+    case "placer": return "Placer"
+    case "python": return "Python"
+    case "quadrillage": return "Quadrillage"
+    case "erreur": return "Trouve l’erreur"
+    case "factoriser": return "Factoriser"
+    case "expression": return "Expression"
+    case "cours": return "Cours"
+    default: return type.capitalized
     }
 }
 
@@ -1461,9 +1489,10 @@ struct TopicExerciseView: View {
     @EnvironmentObject private var appearance: AppearanceController
     let topic: String
     let files: [ExerciseFile]
+    var videos: [String] = []
     @State private var exercises: [ExerciseRecord] = []
     @State private var courses: [ExerciseRecord] = []
-    @State private var unsupported = 0
+    @State private var consultables: [ExerciseRecord] = []
     @State private var loading = true
     @State private var message: String?
     var body: some View {
@@ -1497,7 +1526,22 @@ struct TopicExerciseView: View {
                             }.buttonStyle(.plain)
                         }
                     }
-                    HStack { Text("S’entraîner").font(.title3.bold()); Spacer(); SiteBadge(title: "\(exercises.count) disponible\(exercises.count > 1 ? "s" : "")", icon: "pencil") }
+                    if !videos.isEmpty {
+                        HStack { Text("Les vidéos").font(.title3.bold()); Spacer(); SiteBadge(title: "\(videos.count) vidéo\(videos.count > 1 ? "s" : "")", icon: "play.rectangle") }
+                        VStack(alignment: .leading, spacing: 8) {
+                            ForEach(Array(videos.enumerated()), id: \.offset) { index, videoID in
+                                NavigationLink { VideoPlayerView(videoID: videoID) } label: {
+                                    HStack {
+                                        Image(systemName: "play.rectangle.fill").foregroundStyle(Color(red: 0.85, green: 0.22, blue: 0.27))
+                                        Text(videos.count == 1 ? "Regarder la vidéo" : "Regarder la vidéo \(index + 1)").font(.subheadline.weight(.semibold))
+                                        Spacer()
+                                        Image(systemName: "arrow.up.right").font(.caption)
+                                    }.foregroundStyle(SitePalette.indigo).padding(.vertical, 3)
+                                }.buttonStyle(.plain)
+                            }
+                        }.padding(17).modifier(SiteCard())
+                    }
+                    HStack { Text("S’entraîner").font(.title3.bold()); Spacer(); SiteBadge(title: "\(exercises.count) exercice\(exercises.count > 1 ? "s" : "")", icon: "pencil") }
                     if exercises.isEmpty {
                         Text("Aucun exercice compatible dans cette notion pour le moment.").font(.subheadline).foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading).padding(18).modifier(SiteCard())
@@ -1519,7 +1563,22 @@ struct TopicExerciseView: View {
                             }.padding(16).modifier(SiteCard())
                         }.buttonStyle(.plain)
                     }
-                    if unsupported > 0 { Label("\(unsupported) autre(s) contenu(s) ne sont pas encore disponibles dans l’app.", systemImage: "info.circle").font(.footnote).foregroundStyle(.secondary) }
+                    if !consultables.isEmpty {
+                        HStack { Text("À consulter").font(.title3.bold()); Spacer(); SiteBadge(title: "\(consultables.count) contenu\(consultables.count > 1 ? "s" : "")", icon: "book") }
+                        ForEach(Array(consultables.enumerated()), id: \.offset) { _, record in
+                            VStack(alignment: .leading, spacing: 12) {
+                                SiteBadge(title: typeLabel(record.exercise.type), icon: "doc.text")
+                                if !record.exercise.image.isEmpty { CourseImageView(name: record.exercise.image) }
+                                MathOrTextView(text: record.exercise.enonce)
+                                if !record.exercise.correction.isEmpty {
+                                    Divider()
+                                    Label("La correction", systemImage: "checkmark.circle.fill").font(.subheadline.bold()).foregroundStyle(SitePalette.indigo)
+                                    MathOrTextView(text: record.exercise.correction)
+                                }
+                                if !record.exercise.aide.isEmpty { MathOrTextView(text: record.exercise.aide, font: .subheadline) }
+                            }.frame(maxWidth: .infinity, alignment: .leading).padding(17).modifier(SiteCard())
+                        }
+                    }
                     Label("Progression enregistrée sur cet appareil, sans synchronisation avec le site.", systemImage: "iphone")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
@@ -1544,7 +1603,7 @@ struct TopicExerciseView: View {
                 found += decoded.exercices.enumerated().compactMap { index, original in
                     guard canonicalChapter(original.sousPartie) == canonicalChapter(topic) else { return nil }
                     let alternatives = (variants[String(index)] ?? []).map { original.applying($0) }
-                    let displayed = alternatives.randomElement() ?? original
+                    let displayed = alternatives.randomElement() ?? original.withVariables(tirerVariables(original.variables))
                     let key = exerciseKey(original)
                     let identity = keyCounts[key, default: 0] > 1 ? "\(key)-\(index)" : key
                     return ExerciseRecord(exercise: displayed, source: file.fichier, identity: identity, alternatives: alternatives)
@@ -1552,7 +1611,7 @@ struct TopicExerciseView: View {
             }
             exercises = found.filter { supportedExercise($0.exercise) }
             courses = found.filter { supportedCourse($0.exercise) }
-            unsupported = found.count - exercises.count - courses.count
+            consultables = found.filter { !supportedExercise($0.exercise) && !supportedCourse($0.exercise) }
         } catch { message = "Impossible de charger les exercices inclus dans l’application." }
     }
 }
@@ -1579,7 +1638,8 @@ struct AnswerRow: View {
         HStack(alignment: .center, spacing: 12) {
             if let prefix { Text(prefix).font(.subheadline.bold()).foregroundStyle(SitePalette.indigo).frame(width: 22) }
             else { Image(systemName: selected ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(selected ? SitePalette.indigo : Color.secondary) }
-            Text(text).foregroundStyle(.primary).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+            if text.contains("$") { MathText(text: text) }
+            else { Text(text).foregroundStyle(.primary).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
             Spacer(minLength: 0)
         }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).padding(.horizontal, 13).padding(.vertical, 5)
             .background(SitePalette.indigo.opacity(selected ? 0.14 : 0.045), in: RoundedRectangle(cornerRadius: 14))
@@ -1594,7 +1654,7 @@ struct NativeExerciseView: View {
     @State private var exercise: Exercise
     init(record: ExerciseRecord) {
         self.record = record
-        _exercise = State(initialValue: record.exercise)
+        _exercise = State(initialValue: record.exercise.withVariables(tirerVariables(record.exercise.variables)))
         _shuffled = State(initialValue: record.exercise.choix.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.shuffled())
     }
     @State private var shuffled: [String]
@@ -1603,6 +1663,8 @@ struct NativeExerciseView: View {
     @State private var selected: Set<String> = []
     @State private var answers: [Int: Bool] = [:]
     @State private var number = ""
+    @State private var expressionInput = ""
+    @State private var selectedWhy: String? = nil
     @State private var completed: [Int: String] = [:]
     @State private var checked = false
     @State private var wasCorrect = false
@@ -1619,6 +1681,8 @@ struct NativeExerciseView: View {
         case "completer": return !completionFields.isEmpty && completionFields.allSatisfy { !(completed[$0.index] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         case "nombre": return plainNumber(number) != nil
         case "vrai-faux": return answers.count == choices.count
+        case "expression", "factoriser": return !expressionInput.isEmpty
+        case "erreur": return !selected.isEmpty && selectedWhy != nil
         default: return !selected.isEmpty
         }
     }
@@ -1629,6 +1693,11 @@ struct NativeExerciseView: View {
         case "completer": return completionFields.allSatisfy { completionEqual(completed[$0.index] ?? "", $0.answer, fraction: $0.fraction) }
         case "nombre": guard let a = plainNumber(number), let b = plainNumber(exercise.reponse) else { return false }; return abs(a - b) <= (plainNumber(exercise.tolerance) ?? 0) + 1e-9
         case "vrai-faux": return choices.indices.allSatisfy { answers[$0] == expected[$0].uppercased().hasPrefix("V") }
+        case "expression", "factoriser": return expressionsMathEgales(expressionInput, exercise.reponse) == true
+        case "erreur":
+            let marquées = choices.filter { $0.hasPrefix("*") }.map { String($0.dropFirst()).trimmingCharacters(in: .whitespacesAndNewlines) }
+            guard let why = erreurWhyOptions(exercise.reponse) else { return false }
+            return selected == Set(marquées) && selectedWhy == why.answer
         default: return selected == Set(expected)
         }
     }
@@ -1651,8 +1720,9 @@ struct NativeExerciseView: View {
                 Image(systemName: "sparkles").foregroundStyle(SitePalette.violet)
             }
             ExercisePanel {
-                if let image = courseImage(exercise.image) { Image(uiImage: image).resizable().scaledToFit().accessibilityLabel("Illustration de l’exercice") }
-                Text(exercise.enonce).font(.headline)
+                if !exercise.image.isEmpty { CourseImageView(name: exercise.image).accessibilityLabel("Illustration de l’exercice") }
+                if exercise.enonce.contains("$") { MathText(text: exercise.enonce) }
+                else { Text(exercise.enonce).font(.headline) }
             }
             ExercisePanel("Ta réponse") {
                 if kind == "ordre" {
@@ -1687,7 +1757,8 @@ struct NativeExerciseView: View {
                                     ForEach(field.choices, id: \.self) { choice in Text(choice).tag(choice) }
                                 }
                             }
-                        } else { Text(piece.text) }
+                        } else if piece.text.contains("$") { MathText(text: piece.text) }
+                        else { Text(piece.text) }
                     }
                 } else if kind == "nombre" {
                     TextField("Écris ta réponse", text: $number).keyboardType(.numbersAndPunctuation).onChange(of: number) { _ in checked = false }
@@ -1695,11 +1766,30 @@ struct NativeExerciseView: View {
                 } else if kind == "vrai-faux" {
                     ForEach(Array(choices.enumerated()), id: \.offset) { index, choice in
                         VStack(alignment: .leading) {
-                            Text(choice)
+                            MathOrTextView(text: choice, font: .subheadline)
                             HStack {
                                 Button { answers[index] = true; checked = false } label: { Label("Vrai", systemImage: answers[index] == true ? "largecircle.fill.circle" : "circle") }
                                 Button { answers[index] = false; checked = false } label: { Label("Faux", systemImage: answers[index] == false ? "largecircle.fill.circle" : "circle") }
                             }.buttonStyle(.borderless)
+                        }
+                    }
+                } else if kind == "expression" || kind == "factoriser" {
+                    Text(kind == "factoriser" ? "Factorise au maximum. Écris 3x pour 3 × x et x^2 pour x²." : "Écris l’expression réduite. Écris 3x pour 3 × x et x^2 pour x².").font(.footnote)
+                    TextField("Ton expression", text: $expressionInput).autocorrectionDisabled().textInputAutocapitalization(.never)
+                        .padding(14).background(SitePalette.indigo.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+                } else if kind == "erreur" {
+                    Text("Sélectionne la première ligne fausse, puis explique pourquoi.").font(.footnote)
+                    ForEach(choices, id: \.self) { choice in
+                        let label = choice.hasPrefix("*") ? String(choice.dropFirst()).trimmingCharacters(in: .whitespacesAndNewlines) : choice
+                        Button {
+                            checked = false; selected = [label]
+                        } label: { AnswerRow(text: label, selected: selected.contains(label)) }
+                            .buttonStyle(.plain)
+                    }
+                    if let why = erreurWhyOptions(exercise.reponse) {
+                        Picker("Pourquoi ?", selection: $selectedWhy) {
+                            Text("Choisir…").tag(nil as String?)
+                            ForEach(why.options, id: \.self) { option in Text(option).tag(Optional(option)) }
                         }
                     }
                 } else {
@@ -1724,19 +1814,27 @@ struct NativeExerciseView: View {
                 ExercisePanel {
                     Label(wasCorrect ? "Bonne réponse !" : "Ce n’est pas encore ça", systemImage: wasCorrect ? "checkmark.circle.fill" : "arrow.triangle.2.circlepath.circle.fill")
                         .font(.headline).foregroundStyle(wasCorrect ? Color.green : SitePalette.indigo)
-                    Text(correctionText).lineSpacing(4)
+                    if correctionText.contains("$") { MathText(text: correctionText) }
+                    else { Text(correctionText).lineSpacing(4) }
                 }
             }
             if !exercise.aide.isEmpty {
                 ExercisePanel { Button { hint.toggle() } label: {
                     HStack { Label(hint ? "Masquer le coup de pouce" : "Coup de pouce", systemImage: "lightbulb.fill").font(.headline); Spacer(); Image(systemName: hint ? "chevron.up" : "chevron.down").font(.caption.bold()) }
-                }; if hint { Text(exercise.aide).lineSpacing(4).frame(maxWidth: .infinity, alignment: .leading).padding(14).background(SitePalette.indigo.opacity(0.08), in: RoundedRectangle(cornerRadius: 14)) } }
+                }; if hint { Group {
+                    if exercise.aide.contains("$") { MathText(text: exercise.aide) }
+                    else { Text(exercise.aide).lineSpacing(4) }
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(14).background(SitePalette.indigo.opacity(0.08), in: RoundedRectangle(cornerRadius: 14)) } }
             }
-            if record.alternatives.count > 1 {
+            if !record.exercise.variables.isEmpty || record.alternatives.count > 1 {
                 ExercisePanel { Button("Refaire avec d’autres nombres") {
-                    let other = record.alternatives.filter { $0.enonce != exercise.enonce || $0.choix != exercise.choix || $0.reponse != exercise.reponse }
-                    if let next = other.randomElement() { exercise = next }
-                    selected = []; answers = [:]; completed = [:]; arranged = []; matches = [:]; number = ""; checked = false; hint = false
+                    if !record.exercise.variables.isEmpty {
+                        exercise = record.exercise.withVariables(tirerVariables(record.exercise.variables))
+                    } else {
+                        let other = record.alternatives.filter { $0.enonce != exercise.enonce || $0.choix != exercise.choix || $0.reponse != exercise.reponse }
+                        if let next = other.randomElement() { exercise = next }
+                    }
+                    selected = []; answers = [:]; completed = [:]; arranged = []; matches = [:]; number = ""; expressionInput = ""; selectedWhy = nil; checked = false; hint = false
                     shuffled = exercise.choix.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.shuffled()
                 } }
             }
@@ -1761,10 +1859,10 @@ func courseImage(_ name: String) -> UIImage? {
     return UIImage(contentsOfFile: url.path)
 }
 func supportedCourse(_ e: Exercise) -> Bool {
-    guard e.type.lowercased() == "cours", e.variables.isEmpty, e.figure.isEmpty else { return false }
-    if !e.image.isEmpty && courseImage(e.image) == nil { return false }
+    guard e.type.lowercased() == "cours", e.figure.isEmpty else { return false }
+    if !e.image.isEmpty && courseImage(e.image) == nil && remoteImageURL(e.image) == nil { return false }
     if e.image.isEmpty && e.enonce.contains("[image]") { return false }
-    return !e.enonce.contains("{") && !e.enonce.contains("$") && !e.enonce.contains("<") && !e.enonce.contains("[arbre]")
+    return !e.enonce.contains("[arbre]")
 }
 func readableCourse(_ text: String) -> String {
     text.replacingOccurrences(of: "[retenir]", with: "\nÀ retenir\n")
@@ -1809,7 +1907,8 @@ struct CourseText: View {
             }
             let body = hasHeading ? lines.dropFirst().joined(separator: "\n") : text
             if !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Text(readableCourse(body)).lineSpacing(5).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
+                if body.contains("$") { MathText(text: readableCourse(body)) }
+                else { Text(readableCourse(body)).lineSpacing(5).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled) }
             }
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -1823,12 +1922,12 @@ struct SimpleCourseView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 SheetHero(title: "Le cours pas à pas", subtitle: "Lis, comprends et avance à ton rythme.", icon: "book.fill")
-                if !exercise.image.isEmpty && !blocks.contains(where: { $0.kind == "image" }), let image {
-                    Image(uiImage: image).resizable().scaledToFit().accessibilityLabel("Illustration du cours").padding(14).modifier(SiteCard())
+                if !exercise.image.isEmpty && !blocks.contains(where: { $0.kind == "image" }) {
+                    CourseImageView(name: exercise.image).accessibilityLabel("Illustration du cours").padding(14).modifier(SiteCard())
                 }
                 ForEach(blocks) { block in
                     if block.kind == "image" {
-                        if let image { Image(uiImage: image).resizable().scaledToFit().accessibilityLabel("Illustration du cours").padding(14).modifier(SiteCard()) }
+                        CourseImageView(name: exercise.image).accessibilityLabel("Illustration du cours").padding(14).modifier(SiteCard())
                     } else {
                         VStack(alignment: .leading, spacing: 12) {
                             if block.kind == "retenir" { Label("À retenir", systemImage: "star.fill").font(.headline).foregroundStyle(SitePalette.indigo) }
@@ -1959,7 +2058,7 @@ struct DesignPreviewView: View {
                     case "chapter":
                         ChapterView(chapter: chapter, exerciseFiles: catalog.exerciseFiles)
                     case "topic":
-                        TopicExerciseView(topic: chapter.sousParties[0].label, files: catalog.exerciseFiles.filter { $0.niveau == chapter.niveau && canonicalChapter($0.chapitre) == canonicalChapter(chapter.chapitre) })
+                        TopicExerciseView(topic: chapter.sousParties[0].label, files: catalog.exerciseFiles.filter { $0.niveau == chapter.niveau && canonicalChapter($0.chapitre) == canonicalChapter(chapter.chapitre) }, videos: chapter.sousParties[0].videos.compactMap { youtubeID($0) })
                     case "exercise":
                         if let record = sampleExercise() { NativeExerciseView(record: record) } else { Text("Exercice indisponible") }
                     case "course":
