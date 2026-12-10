@@ -149,8 +149,8 @@ enum MathExpression {
 func expressionsMathEgales(_ saisie: String, _ attendue: String) -> Bool? {
     let a: (evaluate: MathExpression.Eval, letters: [String])
     let b: (evaluate: MathExpression.Eval, letters: [String])
-    do { b = try MathExpression.compile(attendue) } catch { return nil }
-    do { a = try MathExpression.compile(saisie) } catch { return false }
+    do { b = try MathExpression.compile(attendue) } catch { return false }
+    do { a = try MathExpression.compile(saisie) } catch { return nil }
     var lettres = a.letters
     for l in b.letters where !a.letters.contains(l) { lettres.append(l) }
     for _ in 0..<6 {
