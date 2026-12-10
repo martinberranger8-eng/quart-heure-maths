@@ -296,15 +296,15 @@ struct BackgroundTheme: Identifiable {
     func colors(dark: Bool) -> [Color] { dark ? self.dark : self.light }
 }
 
-// Icône de l'app : uniquement classique ou saisonnière hivernale.
-struct IconOption: Identifiable, Hashable {
+// Icône de l'app : saisonnière hivernale par défaut, ou classique.
+struct IconOption: Identifiable {
     let id: String
     let name: String
     let alternateName: String?
-    static let classic = IconOption(id: "classic", name: "Classique", alternateName: nil)
-    static let winter = IconOption(id: "winter", name: "Hivernale", alternateName: "Hiver")
-    static let all = [classic, winter]
-    static func option(id: String) -> IconOption { all.first { $0.id == id } ?? classic }
+    static let hivernale = IconOption(id: "hivernale", name: "Hivernale", alternateName: nil)
+    static let classique = IconOption(id: "classique", name: "Classique", alternateName: "Hiver")
+    static let all = [hivernale, classique]
+    static func option(id: String) -> IconOption { all.first { $0.id == id } ?? hivernale }
 }
 
 // Shared across the UIKit tab controller and all SwiftUI hosting controllers.
@@ -330,8 +330,8 @@ struct IconOption: Identifiable, Hashable {
         accentID = AccentTheme.all.contains { $0.id == savedAccent } ? savedAccent : AccentTheme.all[0].id
         let savedBackground = defaults.string(forKey: backgroundKey) ?? BackgroundTheme.all[0].id
         backgroundID = BackgroundTheme.all.contains { $0.id == savedBackground } ? savedBackground : BackgroundTheme.all[0].id
-        let savedIcon = defaults.string(forKey: iconKey) ?? IconOption.classic.id
-        iconStyle = IconOption.all.contains { $0.id == savedIcon } ? savedIcon : IconOption.classic.id
+        let savedIcon = defaults.string(forKey: iconKey) ?? IconOption.hivernale.id
+        iconStyle = IconOption.all.contains { $0.id == savedIcon } ? savedIcon : IconOption.hivernale.id
         decorations = defaults.object(forKey: decorationsKey) as? Bool ?? true
         compactCards = defaults.object(forKey: compactKey) as? Bool ?? false
     }
@@ -711,7 +711,7 @@ struct SettingsView: View {
                         HStack(spacing: 18) {
                             ForEach(IconOption.all) { option in iconCard(option) }
                         }
-                        Text("L’icône est fixe : choisis seulement entre la classique et la saisonnière hivernale. iOS peut demander une confirmation.")
+                        Text("S’applique à l’icône de l’écran d’accueil.")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }.padding(14).modifier(SiteCard())
                     Text("Affichage").font(.title3.bold())
@@ -807,7 +807,7 @@ struct SettingsView: View {
         let selected = appearance.iconStyle == option.id
         return Button { appearance.selectIcon(option.id) } label: {
             VStack(spacing: 8) {
-                Image(option.id == IconOption.winter.id ? "IconeHiverPreview" : "IconeClassiquePreview")
+                Image(option.id == IconOption.classique.id ? "IconeClassiquePreview" : "IconeHiverPreview")
                     .resizable().scaledToFill().frame(width: 74, height: 74)
                     .clipShape(RoundedRectangle(cornerRadius: 19, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 19, style: .continuous).stroke(SitePalette.indigo.opacity(selected ? 0.95 : 0.12), lineWidth: selected ? 3 : 1))
@@ -942,6 +942,38 @@ func chapterIcon(_ section: String) -> String {
     return "plus.forwardslash.minus"
 }
 func levelName(_ id: String) -> String { Level.all.first(where: { $0.id == id })?.name ?? id }
+
+// Progression d'une notion, calculée comme sur le site : exercices disponibles,
+// réussis et tentés, à partir de la progression enregistrée sur l'appareil.
+struct NotionCounts { var available = 0; var solved = 0; var attempted = 0
+    var percent: Double { available > 0 ? Double(solved) / Double(available) : 0 }
+    var finished: Bool { available > 0 && solved >= available }
+    var status: String {
+        if available == 0 { return "" }
+        if finished { return "Terminé" }
+        if solved > 0 || attempted > 0 { return "En cours" }
+        return "À commencer"
+    }
+}
+@MainActor func notionCounts(topic: String, files: [ExerciseFile], progress: LocalProgress) -> NotionCounts {
+    var counts = NotionCounts()
+    for file in files {
+        guard file.fichier.range(of: "^[A-Za-z0-9_-]+$", options: .regularExpression) != nil,
+              let data = CatalogStore.shared.exerciseData(file.fichier),
+              let decoded = try? JSONDecoder().decode(ExerciseDocument.self, from: data) else { continue }
+        let keyCounts = Dictionary(decoded.exercices.map { (exerciseKey($0), 1) }, uniquingKeysWith: +)
+        for (index, original) in decoded.exercices.enumerated() {
+            guard canonicalChapter(original.sousPartie) == canonicalChapter(topic), supportedExercise(original) else { continue }
+            counts.available += 1
+            let key = exerciseKey(original)
+            let identity = keyCounts[key, default: 0] > 1 ? "\(key)-\(index)" : key
+            if let record = progress.records[file.fichier + "|" + identity] {
+                if record.solved { counts.solved += 1 } else if record.attempts > 0 { counts.attempted += 1 }
+            }
+        }
+    }
+    return counts
+}
 func levelInfoLine(videos: Int, notions: Int) -> String {
     var parts: [String] = []
     if videos > 0 { parts.append("\(videos) vidéo\(videos > 1 ? "s" : "")") }
@@ -954,6 +986,8 @@ struct LevelView: View {
     let chapters: [Chapter]
     let exerciseFiles: [ExerciseFile]
     @EnvironmentObject private var appearance: AppearanceController
+    @EnvironmentObject private var progress: LocalProgress
+    @State private var stats: [String: NotionCounts] = [:]
     @State private var search = ""
     @State private var selectedSection: String? = nil
     private var sections: [String] {
@@ -1001,8 +1035,8 @@ struct LevelView: View {
                                     Text(section).font(.title3.bold())
                                 }.padding(.horizontal, 4)
                                 ForEach(group) { chapter in
-                                    NavigationLink { ChapterView(chapter: chapter, exerciseFiles: exerciseFiles) } label: {
-                                        ChapterCard(chapter: chapter)
+                                    NavigationLink { ChapterView(chapter: chapter, exerciseFiles: exerciseFiles, levelChapters: chapters) } label: {
+                                        ChapterCard(chapter: chapter, totals: stats[chapter.id])
                                     }.buttonStyle(.plain).accessibilityIdentifier("chapter.\(chapter.id)")
                                 }
                             }
@@ -1015,6 +1049,27 @@ struct LevelView: View {
         }
         .background(SiteBackground())
         .navigationTitle(level.name).navigationBarTitleDisplayMode(.inline)
+        .task { computeStats() }
+    }
+    private func files(for chapter: Chapter) -> [ExerciseFile] {
+        exerciseFiles.filter { $0.niveau == chapter.niveau && canonicalChapter($0.chapitre) == canonicalChapter(chapter.chapitre) }
+    }
+    private func computeStats() {
+        var result: [String: NotionCounts] = [:]
+        for chapter in chapters {
+            var total = NotionCounts()
+            for topic in chapter.sousParties {
+                let counts = notionCounts(topic: topic.label, files: files(for: chapter), progress: progress)
+                total.available += counts.available; total.solved += counts.solved; total.attempted += counts.attempted
+            }
+            result[chapter.id] = total
+        }
+        stats = result
+    }
+    private var videoTotal: Int { chapters.flatMap(\.sousParties).flatMap(\.videos).filter { youtubeID($0) != nil }.count }
+    private var exerciseTotal: Int? {
+        guard !stats.isEmpty else { return nil }
+        return stats.values.reduce(0) { $0 + $1.available }
     }
     private var levelHero: some View {
         let college = ["6e", "5e", "4e", "3e"].contains(level.id)
@@ -1033,8 +1088,15 @@ struct LevelView: View {
                 }
                 Text("Maths en \(level.name)").font(.system(.largeTitle, design: .rounded).weight(.heavy)).foregroundStyle(.white)
                 Text("Choisis un chapitre et avance à ton rythme.").font(.subheadline).foregroundStyle(Color.white.opacity(0.92))
-                Label("\(chapters.flatMap(\.sousParties).count) notions", systemImage: "text.book.closed")
-                    .font(.caption.weight(.semibold)).foregroundStyle(Color.white.opacity(0.9)).padding(.top, 2)
+                HStack(spacing: 10) {
+                    Label("\(chapters.flatMap(\.sousParties).count) notions", systemImage: "text.book.closed")
+                    Text("•")
+                    Label("\(videoTotal) vidéo\(videoTotal > 1 ? "s" : "")", systemImage: "play.rectangle")
+                    if let exerciseTotal {
+                        Text("•")
+                        Label("\(exerciseTotal) exercices", systemImage: "pencil")
+                    }
+                }.font(.caption.weight(.semibold)).foregroundStyle(Color.white.opacity(0.9)).padding(.top, 2)
             }.frame(maxWidth: .infinity, alignment: .leading).padding(22)
         }.clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
     }
@@ -1058,9 +1120,15 @@ struct LevelView: View {
 
 struct ChapterCard: View {
     let chapter: Chapter
+    var totals: NotionCounts?
     private var parts: (code: String?, title: String) { chapterParts(chapter.chapitre) }
     private var tint: Color { chapterTint(chapter.section) }
     private var videoCount: Int { chapter.sousParties.flatMap(\.videos).filter { youtubeID($0) != nil }.count }
+    private var status: String { totals?.status ?? "" }
+    private var percent: Int { totals.map { Int(($0.percent * 100).rounded()) } ?? 0 }
+    private var actionLabel: String {
+        switch status { case "Terminé": return "Revoir →"; case "En cours": return "Continuer →"; default: return "Commencer →" }
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 12) {
@@ -1073,12 +1141,16 @@ struct ChapterCard: View {
                     Text(chapter.section).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "arrow.up.right").font(.caption.bold()).foregroundStyle(tint)
+                if status == "Terminé" {
+                    Label("Terminé", systemImage: "checkmark.circle.fill").font(.caption.bold()).foregroundStyle(.green)
+                } else if status == "En cours" {
+                    Label("En cours", systemImage: "circle.lefthalf.filled").font(.caption.bold()).foregroundStyle(tint)
+                }
             }
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(Array(chapter.sousParties.prefix(3).enumerated()), id: \.offset) { _, topic in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Circle().fill(tint.opacity(0.65)).frame(width: 5, height: 5)
+                        Text("–").font(.subheadline).foregroundStyle(tint.opacity(0.75))
                         Text(topic.label).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
@@ -1087,11 +1159,19 @@ struct ChapterCard: View {
                 }
             }
             Rectangle().fill(tint.opacity(0.12)).frame(height: 1)
-            HStack {
-                Label("\(chapter.sousParties.count) notions", systemImage: "text.book.closed").font(.caption.weight(.medium)).foregroundStyle(.secondary)
-                if videoCount > 0 { Label("\(videoCount) vidéo\(videoCount > 1 ? "s" : "")", systemImage: "play.rectangle").font(.caption.weight(.medium)).foregroundStyle(.secondary) }
+            HStack(spacing: 10) {
+                if let totals, totals.available > 0 {
+                    Label("\(totals.available) exercice\(totals.available > 1 ? "s" : "")", systemImage: "pencil").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                    if percent > 0 {
+                        Text("•").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                        Text("\(percent) %").font(.caption.weight(.bold)).foregroundStyle(tint)
+                    }
+                } else {
+                    Label("\(chapter.sousParties.count) notions", systemImage: "text.book.closed").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                    if videoCount > 0 { Label("\(videoCount) vidéo\(videoCount > 1 ? "s" : "")", systemImage: "play.rectangle").font(.caption.weight(.medium)).foregroundStyle(.secondary) }
+                }
                 Spacer(minLength: 4)
-                Text("Découvrir →").font(.subheadline.bold()).foregroundStyle(SitePalette.indigo)
+                Text(actionLabel).font(.subheadline.bold()).foregroundStyle(SitePalette.indigo)
             }
         }.frame(maxWidth: .infinity, alignment: .leading).padding(18).modifier(SiteCard())
     }
@@ -1102,11 +1182,23 @@ struct ChapterView: View {
     @EnvironmentObject private var appearance: AppearanceController
     let chapter: Chapter
     let exerciseFiles: [ExerciseFile]
+    var levelChapters: [Chapter] = []
+    @State private var notionStats: [String: NotionCounts] = [:]
+    @State private var statsLoaded = false
     private var matchingFiles: [ExerciseFile] {
         exerciseFiles.filter { $0.niveau == chapter.niveau && canonicalChapter($0.chapitre) == canonicalChapter(chapter.chapitre) }
     }
     private var parts: (code: String?, title: String) { chapterParts(chapter.chapitre) }
     private var tint: Color { chapterTint(chapter.section) }
+    private var chapterTotals: NotionCounts {
+        notionStats.values.reduce(into: NotionCounts()) { total, counts in
+            total.available += counts.available; total.solved += counts.solved; total.attempted += counts.attempted
+        }
+    }
+    private var positionLine: String? {
+        guard let index = levelChapters.firstIndex(where: { $0.id == chapter.id }) else { return nil }
+        return "Chapitre \(index + 1) sur \(levelChapters.count)"
+    }
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
@@ -1117,12 +1209,13 @@ struct ChapterView: View {
                         if let code = parts.code { Text(code).font(.caption.bold()).padding(.horizontal, 11).padding(.vertical, 6).background(Color.white.opacity(0.18), in: Capsule()) }
                     }.foregroundStyle(Color.white.opacity(0.9))
                     Text(parts.title).font(.system(.largeTitle, design: .rounded).weight(.heavy)).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
-                    Text(chapter.section).font(.subheadline).foregroundStyle(Color.white.opacity(0.85))
+                    Text(chapter.section + (positionLine.map { "  ·  " + $0 } ?? "")).font(.subheadline).foregroundStyle(Color.white.opacity(0.85))
                     Label("\(chapter.sousParties.count) notions à découvrir", systemImage: "text.book.closed")
                         .font(.caption.weight(.semibold)).foregroundStyle(.white)
                         .padding(.horizontal, 12).padding(.vertical, 8).background(Color.white.opacity(0.16), in: Capsule())
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(22)
                     .background(SitePalette.heroGradient(), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                progressCard
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Les notions du chapitre").font(.title3.bold())
@@ -1141,7 +1234,18 @@ struct ChapterView: View {
                                     .frame(width: 42, height: 42).background(tint, in: RoundedRectangle(cornerRadius: 13))
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(topic.label).font(.headline).foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true)
-                                    Text("Explorer cette notion").font(.caption).foregroundStyle(.secondary)
+                                    if let counts = notionStats[topic.label], counts.available > 0 {
+                                        HStack(spacing: 6) {
+                                            Text("✎ \(counts.available) exercice\(counts.available > 1 ? "s" : "")").font(.caption).foregroundStyle(.secondary)
+                                            if counts.finished {
+                                                Label("Notion terminée", systemImage: "checkmark.circle.fill").font(.caption.bold()).foregroundStyle(.green)
+                                            } else if counts.solved > 0 {
+                                                Text("✓ \(counts.solved) réussi\(counts.solved > 1 ? "s" : "")").font(.caption).foregroundStyle(.secondary)
+                                            }
+                                        }
+                                    } else {
+                                        Text("Explorer cette notion").font(.caption).foregroundStyle(.secondary)
+                                    }
                                 }
                                 Spacer(minLength: 2)
                                 Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(tint)
@@ -1177,6 +1281,34 @@ struct ChapterView: View {
             }
         }
         .onAppear { progress.visit(chapterID: chapter.id) }
+        .task { loadStats() }
+    }
+    private func loadStats() {
+        for topic in chapter.sousParties where notionStats[topic.label] == nil {
+            notionStats[topic.label] = notionCounts(topic: topic.label, files: matchingFiles, progress: progress)
+        }
+        statsLoaded = true
+    }
+    // "Ma progression dans ce chapitre", comme sur le site.
+    @ViewBuilder private var progressCard: some View {
+        let totals = chapterTotals
+        if totals.available > 0 {
+            let percent = Int((totals.percent * 100).rounded())
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Ma progression dans ce chapitre").font(.headline)
+                    Spacer()
+                    Text("\(percent) %").font(.title2.bold()).foregroundStyle(tint).monospacedDigit()
+                }
+                ProgressView(value: totals.percent).tint(tint)
+                HStack(spacing: 14) {
+                    Label("\(totals.solved)/\(totals.available) exercices réussis", systemImage: "pencil")
+                    let finished = notionStats.values.filter(\.finished).count
+                    Label("\(finished)/\(chapter.sousParties.count) notions terminées", systemImage: "checkmark.circle")
+                }.font(.caption).foregroundStyle(.secondary)
+                Text("Ta progression reste sur cet appareil.").font(.caption2).foregroundStyle(.secondary)
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(18).modifier(SiteCard())
+        }
     }
 }
 
