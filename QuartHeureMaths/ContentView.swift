@@ -1416,8 +1416,9 @@ func completionPieces(_ body: String) -> [CompletionPiece]? {
         pieces.append(CompletionPiece(text: "", field: CompletionField(index: fieldIndex, answer: answer, choices: choiceValues, fraction: isFraction)))
         fieldIndex += 1; offset = match.range.location + match.range.length
     }
-    let tail = deprotegerMath(whole.substring(from: offset))
-    guard !tail.contains("[") && !tail.contains("]") else { return nil }
+    let brutTail = whole.substring(from: offset)
+    guard !brutTail.contains("[") && !brutTail.contains("]") else { return nil }
+    let tail = deprotegerMath(brutTail)
     if !tail.isEmpty { pieces.append(CompletionPiece(text: tail, field: nil)) }
     return pieces
 }
