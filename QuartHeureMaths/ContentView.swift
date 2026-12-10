@@ -1412,7 +1412,7 @@ func completionPieces(_ body: String) -> [CompletionPiece]? {
             answer = String(marked[0].dropFirst()).trimmingCharacters(in: .whitespacesAndNewlines)
             choiceValues = parts.map { ($0.hasPrefix("*") ? String($0.dropFirst()) : $0).trimmingCharacters(in: .whitespacesAndNewlines) }
             guard !answer.isEmpty, !choiceValues.contains(""), Set(choiceValues).count == choiceValues.count else { return nil }
-        } else if plainNumber(raw) == nil && raw.range(of: "^[A-Za-zÀ-ÿœŒ '’\\u00A0-]{5,}$", options: .regularExpression) == nil { return nil }
+        }
         pieces.append(CompletionPiece(text: "", field: CompletionField(index: fieldIndex, answer: answer, choices: choiceValues, fraction: isFraction)))
         fieldIndex += 1; offset = match.range.location + match.range.length
     }
