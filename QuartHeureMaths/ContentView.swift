@@ -41,18 +41,154 @@ struct Topic: Decodable, Identifiable {
     var id: String { label }
 }
 
+// Phase A : catalogue distant (fichiers JSON publics) avec cache local validé.
+// Priorité : dernier catalogue distant validé → contenu embarqué. Une mise à jour
+// défectueuse n'est jamais activée : les fichiers sont téléchargés et décodés dans
+// une zone temporaire, puis basculés d'un bloc.
+struct RemoteManifest: Decodable {
+    let schema: Int?
+    let version: String
+    let site: String
+    let exercices: [String]
+    let variants: [String]
+}
+
+@MainActor final class CatalogStore: ObservableObject {
+    static let shared = CatalogStore()
+    // Hébergement statique vérifié ; les identifiants du manifest sont complétés
+    // par l'app avec .json et les sous-dossiers exercices/ et variants/.
+    static let apiBase = URL(string: "https://martinberranger8-eng.github.io/qhm-content-api/api/v1/")!
+    @Published private(set) var contentVersion: String
+    private let cacheRoot: URL
+    private let versionKey = "remote.catalog.version"
+    private let etagKey = "remote.catalog.etag"
+
+    private init() {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        cacheRoot = support.appendingPathComponent("RemoteCatalog/v1", isDirectory: true)
+        let defaults = UserDefaults.standard
+        let fm = FileManager.default
+        try? fm.createDirectory(at: cacheRoot, withIntermediateDirectories: true)
+        // Mises à jour interrompues : on nettoie les zones temporaires restantes.
+        if let children = try? fm.contentsOfDirectory(at: support, includingPropertiesForKeys: nil) {
+            for child in children where child.lastPathComponent.hasPrefix("staging-") {
+                try? fm.removeItem(at: child)
+            }
+        }
+        let saved = defaults.string(forKey: versionKey)
+        if let saved, !Self.cacheIsValid(at: cacheRoot) {
+            try? fm.removeItem(at: cacheRoot)
+            try? fm.createDirectory(at: cacheRoot, withIntermediateDirectories: true)
+            defaults.removeObject(forKey: versionKey)
+            contentVersion = "Embarquée"
+        } else {
+            contentVersion = saved.map { $0 + " (distant)" } ?? "Embarquée"
+        }
+    }
+
+    private static func cacheIsValid(at root: URL) -> Bool {
+        guard let data = try? Data(contentsOf: root.appendingPathComponent("site.json")) else { return false }
+        return (try? JSONDecoder().decode(SiteData.self, from: data)) != nil
+    }
+
+    // Cache distant d'abord, puis contenu embarqué de l'app.
+    func data(forResource name: String, subdirectory: String?) -> Data? {
+        let directory = subdirectory.map { cacheRoot.appendingPathComponent($0, isDirectory: true) } ?? cacheRoot
+        if let data = try? Data(contentsOf: directory.appendingPathComponent(name + ".json")) { return data }
+        let bundleSub = subdirectory.map { "Content/" + $0 } ?? "Content"
+        return Bundle.main.url(forResource: name, withExtension: "json", subdirectory: bundleSub).flatMap { try? Data(contentsOf: $0) }
+    }
+    func siteData() -> Data? { data(forResource: "site", subdirectory: nil) }
+    func exerciseData(_ fichier: String) -> Data? { data(forResource: fichier, subdirectory: "exercices") }
+    func variantData(_ fichier: String) -> Data? { data(forResource: fichier, subdirectory: "variants") }
+
+    // Vérifie le manifest ; télécharge et valide une nouvelle version si nécessaire.
+    // Retourne true si le catalogue local a été remplacé. Jamais d'exception propagée.
+    func refresh() async -> Bool {
+        guard let manifest = await fetchManifest() else { return false }
+        if manifest.version == UserDefaults.standard.string(forKey: versionKey) { return false }
+        let fm = FileManager.default
+        let staging = cacheRoot.deletingLastPathComponent().appendingPathComponent("staging-\(UUID().uuidString)", isDirectory: true)
+        do {
+            try fm.createDirectory(at: staging.appendingPathComponent("exercices", isDirectory: true), withIntermediateDirectories: true)
+            try fm.createDirectory(at: staging.appendingPathComponent("variants", isDirectory: true), withIntermediateDirectories: true)
+            let site = try await download("site.json")
+            _ = try JSONDecoder().decode(SiteData.self, from: site)
+            try site.write(to: staging.appendingPathComponent("site.json"))
+            for id in manifest.exercices {
+                let data = try await download("exercices/\(id).json")
+                _ = try JSONDecoder().decode(ExerciseDocument.self, from: data)
+                try data.write(to: staging.appendingPathComponent("exercices").appendingPathComponent(id + ".json"))
+            }
+            for id in manifest.variants {
+                let data = try await download("variants/\(id).json")
+                _ = try JSONDecoder().decode([String: [ExerciseVariant]].self, from: data)
+                try data.write(to: staging.appendingPathComponent("variants").appendingPathComponent(id + ".json"))
+            }
+            if fm.fileExists(atPath: cacheRoot.path) { try fm.removeItem(at: cacheRoot) }
+            try fm.moveItem(at: staging, to: cacheRoot)
+            UserDefaults.standard.set(manifest.version, forKey: versionKey)
+            contentVersion = manifest.version + " (distant)"
+            return true
+        } catch {
+            try? fm.removeItem(at: staging)
+            return false
+        }
+    }
+
+    private func fetchManifest() async -> RemoteManifest? {
+        var request = URLRequest(url: Self.apiBase.appendingPathComponent("manifest.json"))
+        request.timeoutInterval = 15
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        if let etag = UserDefaults.standard.string(forKey: etagKey) {
+            request.setValue(etag, forHTTPHeaderField: "If-None-Match")
+        }
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse, http.statusCode == 200, !data.isEmpty else { return nil }
+            if let etag = http.value(forHTTPHeaderField: "ETag") {
+                UserDefaults.standard.set(etag, forKey: etagKey)
+            }
+            let manifest = try JSONDecoder().decode(RemoteManifest.self, from: data)
+            let validID = "^[A-Za-z0-9_-]+$"
+            guard manifest.schema == nil || manifest.schema == 1,
+                  manifest.version.range(of: validID, options: .regularExpression) != nil,
+                  manifest.site == "site",
+                  !manifest.exercices.isEmpty,
+                  manifest.exercices.allSatisfy({ $0.range(of: validID, options: .regularExpression) != nil }),
+                  manifest.variants.allSatisfy({ $0.range(of: validID, options: .regularExpression) != nil }) else { return nil }
+            return manifest
+        } catch {
+            return nil
+        }
+    }
+
+    private func download(_ path: String) async throws -> Data {
+        var request = URLRequest(url: Self.apiBase.appendingPathComponent(path))
+        request.timeoutInterval = 30
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200, !data.isEmpty else { throw URLError(.badServerResponse) }
+        return data
+    }
+}
+
 @MainActor final class Catalog: ObservableObject {
     @Published var chapters: [Chapter] = []
     @Published var exerciseFiles: [ExerciseFile] = []
     @Published var loading = false
     @Published var error: String?
+    @Published private(set) var contentVersion = ""
 
     func load() async {
         loading = true
-        defer { loading = false }
+        decodeCatalog()
+        loading = false
+        // Vérification du catalogue distant après l'affichage : l'ouverture n'attend jamais le réseau.
+        if await CatalogStore.shared.refresh() { decodeCatalog() }
+    }
+    private func decodeCatalog() {
         do {
-            guard let url = Bundle.main.url(forResource: "site", withExtension: "json", subdirectory: "Content") else { throw URLError(.fileDoesNotExist) }
-            let data = try Data(contentsOf: url)
+            guard let data = CatalogStore.shared.siteData() else { throw URLError(.fileDoesNotExist) }
             let site = try JSONDecoder().decode(SiteData.self, from: data)
             var allChapters = site.videos.chapitres
             for file in site.exercices {
@@ -63,6 +199,7 @@ struct Topic: Decodable, Identifiable {
             }
             chapters = allChapters
             exerciseFiles = site.exercices
+            contentVersion = CatalogStore.shared.contentVersion
             error = nil
         } catch {
             self.error = "Impossible de charger les chapitres inclus dans l’application."
@@ -284,7 +421,7 @@ struct NativeMathTabShell: UIViewControllerRepresentable {
         controller.delegate = context.coordinator
         let home = UIHostingController(rootView: AnyView(ThemedTabRoot(appearance: appearance, content: HomeTabView(catalog: catalog).environmentObject(progress))))
         let space = UIHostingController(rootView: AnyView(ThemedTabRoot(appearance: appearance, content: MySpaceView(catalog: catalog).environmentObject(progress))))
-        let settings = UIHostingController(rootView: AnyView(ThemedTabRoot(appearance: appearance, content: SettingsView().environmentObject(progress))))
+        let settings = UIHostingController(rootView: AnyView(ThemedTabRoot(appearance: appearance, content: SettingsView(catalog: catalog).environmentObject(progress))))
         home.tabBarItem = UITabBarItem(title: "Accueil", image: UIImage(systemName: "house"), selectedImage: UIImage(systemName: "house.fill"))
         space.tabBarItem = UITabBarItem(title: "Mon espace", image: UIImage(systemName: "person.crop.circle"), selectedImage: UIImage(systemName: "person.crop.circle.fill"))
         settings.tabBarItem = UITabBarItem(title: "Réglages", image: UIImage(systemName: "gearshape"), selectedImage: UIImage(systemName: "gearshape.fill"))
@@ -540,6 +677,7 @@ struct ChapterCardContents: View {
 
 enum LegalPage: String, Identifiable { case mentions, privacy; var id: String { rawValue } }
 struct SettingsView: View {
+    @ObservedObject var catalog: Catalog
     @EnvironmentObject private var appearance: AppearanceController
     @Environment(\.colorScheme) private var scheme
     @State private var legalPage: LegalPage?
@@ -594,13 +732,15 @@ struct SettingsView: View {
                     VStack(spacing: 0) {
                         HStack { Text("Version"); Spacer(); Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—").foregroundStyle(.secondary) }.font(.subheadline).padding(12)
                         Divider().padding(.leading, 12)
+                        HStack { Text("Version du contenu"); Spacer(); Text(catalog.contentVersion.isEmpty ? "—" : catalog.contentVersion).foregroundStyle(.secondary) }.font(.subheadline).padding(12).accessibilityIdentifier("content.version")
+                        Divider().padding(.leading, 12)
                         HStack { Text("Langue de l’interface"); Spacer(); Text("Français").foregroundStyle(.secondary) }.font(.subheadline).padding(12)
                         Divider().padding(.leading, 12)
                         Button { legalPage = .mentions } label: { settingsRow("Mentions légales", detail: nil, icon: "doc.text", external: false) }.buttonStyle(.plain).accessibilityIdentifier("settings.mentions")
                         Divider().padding(.leading, 54)
                         Button { legalPage = .privacy } label: { settingsRow("Données personnelles", detail: nil, icon: "hand.raised", external: false) }.buttonStyle(.plain).accessibilityIdentifier("settings.privacy")
                     }.padding(12).modifier(SiteCard())
-                    Text("Le catalogue est embarqué dans l’app. Les vidéos nécessitent une connexion Internet.").font(.footnote).foregroundStyle(.secondary)
+                    Text("Le catalogue se met à jour automatiquement quand une nouvelle version est publiée ; les images restent incluses dans l’app. Les vidéos nécessitent une connexion Internet.").font(.footnote).foregroundStyle(.secondary)
                 }.frame(maxWidth: 700).padding(16).padding(.bottom, 22)
             }.background(SiteBackground())
             .navigationTitle("Réglages").navigationBarTitleDisplayMode(.inline)
@@ -1263,12 +1403,10 @@ struct TopicExerciseView: View {
             var found: [ExerciseRecord] = []
             for file in files {
                 guard file.fichier.range(of: "^[A-Za-z0-9_-]+$", options: .regularExpression) != nil,
-                      let url = Bundle.main.url(forResource: file.fichier, withExtension: "json", subdirectory: "Content/exercices") else { throw URLError(.fileDoesNotExist) }
-                let data = try Data(contentsOf: url)
+                      let data = CatalogStore.shared.exerciseData(file.fichier) else { throw URLError(.fileDoesNotExist) }
                 let decoded = try JSONDecoder().decode(ExerciseDocument.self, from: data)
                 var variants: [String: [ExerciseVariant]] = [:]
-                if let variantURL = Bundle.main.url(forResource: file.fichier, withExtension: "json", subdirectory: "Content/variants"),
-                   let variantData = try? Data(contentsOf: variantURL),
+                if let variantData = CatalogStore.shared.variantData(file.fichier),
                    let parsed = try? JSONDecoder().decode([String: [ExerciseVariant]].self, from: variantData) { variants = parsed }
                 let keyCounts = Dictionary(decoded.exercices.map { (exerciseKey($0), 1) }, uniquingKeysWith: +)
                 found += decoded.exercices.enumerated().compactMap { index, original in
@@ -1694,7 +1832,7 @@ struct DesignPreviewView: View {
                         if let record = sampleExercise() { NativeExerciseView(record: record) } else { Text("Exercice indisponible") }
                     case "course":
                         if let course = sampleCourse() { SimpleCourseView(exercise: course) } else { Text("Cours indisponible") }
-                    case "settings": SettingsView()
+                    case "settings": SettingsView(catalog: catalog)
                     case "progress": MySpaceView(catalog: catalog)
                     case "legal": LegalInfoView(page: .mentions)
                     case "privacy": LegalInfoView(page: .privacy)
