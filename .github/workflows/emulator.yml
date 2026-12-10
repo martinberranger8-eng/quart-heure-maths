@@ -8,6 +8,7 @@ on:
         type: string
 permissions:
   contents: read
+  actions: read
 jobs:
   smoke-android:
     runs-on: ubuntu-latest
