@@ -96,7 +96,7 @@ struct GlassHero: ViewModifier {
 }
 
 // Options de personnalisation : couleur, fond, icône et affichage.
-struct AccentTheme: Identifiable, Hashable {
+struct AccentTheme: Identifiable {
     let id: String
     let name: String
     let light: (CGFloat, CGFloat, CGFloat)
@@ -131,7 +131,7 @@ struct AccentTheme: Identifiable, Hashable {
 }
 
 // Fonds d'écrans ; chaque style existe en clair et en sombre.
-struct BackgroundTheme: Identifiable, Hashable {
+struct BackgroundTheme: Identifiable {
     let id: String
     let name: String
     let flat: Bool
