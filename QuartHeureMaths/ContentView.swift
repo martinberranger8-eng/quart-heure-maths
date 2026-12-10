@@ -126,8 +126,12 @@ struct AccentTheme: Identifiable {
         [Color(red: heroTop.0, green: heroTop.1, blue: heroTop.2), Color(red: heroBottom.0, green: heroBottom.1, blue: heroBottom.2)]
     }
     var uiColor: UIColor {
-        UIColor { trait in self.color(trait.userInterfaceStyle == .dark) }
+        UIColor { trait in
+            let c = trait.userInterfaceStyle == .dark ? self.dark : self.light
+            return UIColor(red: c.0, green: c.1, blue: c.2, alpha: 1)
+        }
     }
+    var dynamicColor: Color { Color(uiColor: uiColor) }
 }
 
 // Fonds d'écrans ; chaque style existe en clair et en sombre.
@@ -241,8 +245,7 @@ struct IconOption: Identifiable, Hashable {
         switch selection { case "light": return .light; case "dark": return .dark; default: return .unspecified }
     }
     var accent: Color {
-        let theme = AccentTheme.theme(id: accentID)
-        return Color(uiColor: UIColor { trait in theme.color(trait.userInterfaceStyle == .dark) })
+        AccentTheme.theme(id: accentID).dynamicColor
     }
     var accentUIColor: UIColor {
         AccentTheme.theme(id: accentID).uiColor
@@ -360,9 +363,14 @@ enum SitePalette {
     static let violet = Color(red: 109/255, green: 40/255, blue: 217/255)
     static let orange = Color(red: 245/255, green: 158/255, blue: 11/255)
     // La couleur principale suit l'accentuation choisie dans les réglages.
-    static var indigo: Color { AppearanceController.shared.accent }
+    // Lecture directe des réglages : ce calcul ne dépend pas du contrôleur d'apparence
+    // et peut être évalué depuis n'importe quel contexte.
+    private static var accentThemeNow: AccentTheme {
+        AccentTheme.theme(id: UserDefaults.standard.string(forKey: "appearance.accent") ?? AccentTheme.all[0].id)
+    }
+    static var indigo: Color { accentThemeNow.dynamicColor }
     static func heroGradient(_ theme: AccentTheme? = nil) -> LinearGradient {
-        LinearGradient(colors: (theme ?? AccentTheme.theme(id: AppearanceController.shared.accentID)).heroColors,
+        LinearGradient(colors: (theme ?? accentThemeNow).heroColors,
                        startPoint: .topLeading, endPoint: .bottomTrailing)
     }
     static let card = Color(uiColor: UIColor { trait in
