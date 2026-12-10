@@ -222,8 +222,10 @@ func appliquerFormes(_ chaine: String, env: [String: Double]) -> String {
             let start = marker.range.location + marker.range.length
             let end = index + 1 < markers.count ? markers[index + 1].range.location : ic.length
             if numero == forme {
-                let piece = ic.substring(with: NSRange(location: start, length: max(0, end - start)))
-                out += piece.trimmingCharacters(in: CharacterSet(charactersIn: "\n"))
+                var piece = ic.substring(with: NSRange(location: start, length: max(0, end - start)))
+                if piece.hasPrefix("\n") { piece.removeFirst() }
+                if piece.hasSuffix("\n") { piece.removeLast() }
+                out += piece
                 break
             }
         }
