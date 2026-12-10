@@ -11,6 +11,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,6 +22,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -40,7 +46,9 @@ import android.net.Uri
 import android.content.Context
 import java.util.Locale
 
-private data class Chapter(val level: String, val section: String, val title: String, val topics: List<Topic>)
+private data class Chapter(val level: String, val section: String, val title: String, val topics: List<Topic>) {
+    val id: String get() = "$level|$section|$title"
+}
 private data class Topic(val title: String, val videos: List<String>)
 private data class ExerciseFile(val name: String, val level: String, val chapter: String)
 private data class VariantData(val prompt: String, val answer: String, val choices: String, val correction: String, val hint: String)
@@ -236,30 +244,49 @@ class MainActivity : ComponentActivity() {
             exercisesLoading = false
         }
     }
-    Scaffold(topBar = {
-        TopAppBar(title = { Text(if (showSettings) "Réglages" else if (showProgress) "Ma progression" else if (video != null) "Vidéo" else if (exercise != null) "Exercice" else if (course != null) "Cours" else topic?.title ?: chapter?.title ?: level?.label ?: "Quart d’Heure Maths") },
+    Scaffold(bottomBar = {
+        NavigationBar {
+            NavigationBarItem(selected = !showProgress && !showSettings, onClick = { showProgress = false; showSettings = false }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Accueil") })
+            NavigationBarItem(selected = showProgress, onClick = { showProgress = true; showSettings = false }, icon = { Icon(Icons.Default.Person, null) }, label = { Text("Mon espace") })
+            NavigationBarItem(selected = showSettings, onClick = { showSettings = true; showProgress = false }, icon = { Icon(Icons.Default.Settings, null) }, label = { Text("Réglages") })
+        }
+    }, topBar = {
+        TopAppBar(title = { Text(if (showSettings) "Réglages" else if (showProgress) "Mon espace" else if (video != null) "Vidéo" else if (exercise != null) "Exercice" else if (course != null) "Cours" else topic?.title ?: chapter?.title ?: level?.label ?: "Quart d’Heure Maths") },
             navigationIcon = { if (level != null || showProgress || showSettings) IconButton(onClick = { back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour") } },
-            actions = { if (!showProgress && !showSettings) {
-                IconButton(onClick = { showProgress = true }) { Icon(Icons.Default.BarChart, "Ma progression") }
-                IconButton(onClick = { showSettings = true }) { Icon(Icons.Default.Settings, "Réglages") }
+            actions = { if (!showProgress && !showSettings && chapter != null && topic == null && video == null && exercise == null && course == null) {
+                val saved = progress.isFavorite(chapter!!.id)
+                IconButton(onClick = { progress.toggleFavorite(chapter!!.id) }) {
+                    Icon(if (saved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, if (saved) "Retirer des favoris" else "Ajouter aux favoris")
+                }
             } })
     }) { padding ->
         when {
             showSettings -> SettingsContent(theme, onThemeChange, progress, Modifier.padding(padding))
-            showProgress -> Column(Modifier.padding(padding).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Sur cet appareil", style = MaterialTheme.typography.titleLarge)
-                Text("Exercices réussis : ${progress.solvedCount}")
-                Text("Tentatives : ${progress.attemptCount}")
-                Text("Ces résultats ne sont pas synchronisés avec le site ni avec d’autres appareils.", style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = { confirmReset = true }) { Text("Effacer ma progression") }
-                if (confirmReset) AlertDialog(onDismissRequest = { confirmReset = false }, title = { Text("Effacer la progression ?") },
-                    text = { Text("Cette action efface les résultats enregistrés sur cet appareil.") },
-                    confirmButton = { TextButton(onClick = { progress.reset(); confirmReset = false }) { Text("Effacer") } },
-                    dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Annuler") } })
+            showProgress -> LazyColumn(modifier = Modifier.padding(padding), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                item { AppHero("Mon espace", "Retrouve tes favoris et tes progrès.") }
+                item { Text("Mes favoris", style = MaterialTheme.typography.titleLarge) }
+                val favoriteChapters = chapters.filter { progress.isFavorite(it.id) }
+                if (favoriteChapters.isEmpty()) item {
+                    Card(Modifier.fillMaxWidth()) { Text("Ajoute un chapitre à tes favoris pour le retrouver ici.", Modifier.padding(18.dp)) }
+                }
+                items(favoriteChapters) { saved ->
+                    Card(onClick = { level = levels.firstOrNull { it.id == saved.level }; chapter = saved; topic = null; video = null; exercise = null; course = null; showProgress = false }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
+                        Column(Modifier.padding(18.dp)) { Text(saved.title, style = MaterialTheme.typography.titleMedium); Text("${saved.level} · ${saved.section}", style = MaterialTheme.typography.bodySmall) }
+                    }
+                }
+                item { Text("Mon compte", style = MaterialTheme.typography.titleLarge) }
+                item { Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(18.dp)) { Text("Compte élève", style = MaterialTheme.typography.titleMedium); Text("La connexion avec un code élève et la synchronisation avec le site ne sont pas encore disponibles dans l’application.") } } }
+                item { Text("Ma progression", style = MaterialTheme.typography.titleLarge) }
+                item { Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Exercices réussis : ${progress.solvedCount}")
+                    Text("Tentatives : ${progress.attemptCount}")
+                    Text("Ces résultats restent sur cet appareil ; ils ne sont pas synchronisés avec le site.", style = MaterialTheme.typography.bodySmall)
+                } } }
+                item { TextButton(onClick = { confirmReset = true }) { Text("Effacer ma progression", color = MaterialTheme.colorScheme.error) } }
             }
             video != null -> Column(Modifier.padding(padding).padding(16.dp)) {
                 YoutubePlayer(video!!)
-                Text("Lecteur YouTube officiel. Les vues sont comptabilisées selon les règles de YouTube.", style = MaterialTheme.typography.bodySmall)
+                Text("Les vidéos nécessitent une connexion Internet.", style = MaterialTheme.typography.bodySmall)
             }
             loading -> Box(Modifier.padding(padding).padding(24.dp)) { CircularProgressIndicator() }
             error && chapters.isEmpty() -> Column(Modifier.padding(padding).padding(24.dp)) {
@@ -291,6 +318,8 @@ class MainActivity : ComponentActivity() {
                 }
             }
             chapter != null -> LazyColumn(contentPadding = padding) {
+                item { Box(Modifier.padding(16.dp)) { AppHero(chapter!!.title, "${chapter!!.level} · ${chapter!!.section}") } }
+                item { Text("Les notions du chapitre", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
                 items(chapter!!.topics) { itemTopic ->
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
                         TextButton(onClick = { topic = itemTopic }) { Text(itemTopic.title, style = MaterialTheme.typography.titleMedium) }
@@ -312,9 +341,13 @@ class MainActivity : ComponentActivity() {
                 if (allInLevel.isEmpty()) item { Text("Les cours de ce niveau arrivent progressivement.", modifier = Modifier.padding(16.dp)) }
                 else if (filtered.isEmpty()) item { Text("Aucun chapitre trouvé.", modifier = Modifier.padding(16.dp)) }
                 items(filtered) { c ->
-                    ListItem(headlineContent = { Text(c.title) }, supportingContent = { Text(c.section) }, modifier = Modifier.fillMaxWidth())
-                    TextButton(onClick = { chapter = c }) { Text("Voir les notions →") }
-                    HorizontalDivider()
+                    Card(onClick = { chapter = c }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(c.title, style = MaterialTheme.typography.titleMedium)
+                            Text(c.section, style = MaterialTheme.typography.bodySmall)
+                            Text("${c.topics.size} notions · Découvrir →", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
                 }
             }
             else -> LazyColumn(contentPadding = padding) {
@@ -380,51 +413,68 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+    if (confirmReset) AlertDialog(onDismissRequest = { confirmReset = false }, title = { Text("Effacer la progression ?") },
+        text = { Text("Cette action efface les résultats enregistrés sur cet appareil.") },
+        confirmButton = { TextButton(onClick = { progress.reset(); confirmReset = false }) { Text("Effacer") } },
+        dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Annuler") } })
+}
+
+@Composable private fun AppHero(title: String, subtitle: String) {
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
+        Column(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF27237D), Color(0xFF5B3EBE)))).padding(22.dp)) {
+            Text(title, color = Color.White, style = MaterialTheme.typography.headlineSmall)
+            Spacer(Modifier.height(6.dp))
+            Text(subtitle, color = Color(0xFFE5E0FF), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
 }
 
 @Composable private fun SettingsContent(theme: String, onThemeChange: (String) -> Unit, progress: LocalProgress, modifier: Modifier = Modifier) {
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
-    var confirm by remember { mutableStateOf(false) }
+    var legal by remember { mutableStateOf<String?>(null) }
     val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "—" }.getOrDefault("—") }
-    val links = listOf(
-        "Nos professeurs" to "https://lequartheuremaths.fr/professeurs.html",
-        "Demander un code élève" to "https://lequartheuremaths.fr/demande-code.html",
-        "Connexion sur le site" to "https://lequartheuremaths.fr/connexion.html",
-        "Mon espace sur le site" to "https://lequartheuremaths.fr/mes-resultats.html",
-        "Ma classe sur le site" to "https://lequartheuremaths.fr/mes-resultats.html#classe",
-        "Contrôles sur le site" to "https://lequartheuremaths.fr/mes-resultats.html#controles",
-        "Espace professeur" to "https://lequartheuremaths.fr/prof/",
-        "Chaîne YouTube" to "https://www.youtube.com/@LQHMaths"
-    )
-    LazyColumn(modifier = modifier, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(modifier = modifier, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { AppHero("À ta façon", "Personnalise ton expérience sur cet appareil.") }
         item { Text("Apparence", style = MaterialTheme.typography.titleLarge) }
         items(listOf("automatic" to "Automatique", "light" to "Clair", "dark" to "Sombre")) { (value, label) ->
             Row(Modifier.fillMaxWidth().selectable(selected = theme == value, role = Role.RadioButton, onClick = { onThemeChange(value) }), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                RadioButton(selected = theme == value, onClick = null)
-                Text(label, modifier = Modifier.padding(start = 8.dp))
+                RadioButton(selected = theme == value, onClick = null); Text(label, modifier = Modifier.padding(start = 8.dp))
             }
         }
-        item { Text("Automatique suit le réglage de l’appareil. Le choix est conservé sur cet appareil.", style = MaterialTheme.typography.bodySmall) }
-        item { HorizontalDivider(Modifier.padding(vertical = 8.dp)); Text("Ma progression", style = MaterialTheme.typography.titleLarge) }
-        item { Text("Exercices réussis : ${progress.solvedCount}") }
-        item { Text("Tentatives : ${progress.attemptCount}") }
-        item { Text("Progression locale uniquement : pas de connexion ni de synchronisation avec le site pour le moment.", style = MaterialTheme.typography.bodySmall) }
-        item { TextButton(onClick = { confirm = true }) { Text("Effacer la progression", color = MaterialTheme.colorScheme.error) } }
-        item { HorizontalDivider(Modifier.padding(vertical = 8.dp)); Text("Site et ressources", style = MaterialTheme.typography.titleLarge) }
-        items(links) { (label, url) -> TextButton(onClick = { uriHandler.openUri(url) }) { Text("$label ↗") } }
-        item { Text("Ces liens ouvrent le navigateur ou YouTube. Un code utilisé sur le site ne synchronise pas encore l’application.", style = MaterialTheme.typography.bodySmall) }
-        item { HorizontalDivider(Modifier.padding(vertical = 8.dp)); Text("À propos", style = MaterialTheme.typography.titleLarge) }
+        item { Text("Le site", style = MaterialTheme.typography.titleLarge) }
+        item { TextButton(onClick = { uriHandler.openUri("https://lequartheuremaths.fr/") }) { Text("Ouvrir le site ↗") } }
+        item { Text("À propos", style = MaterialTheme.typography.titleLarge) }
         item { Text("Version $version") }
         item { Text("Langue de l’interface : français") }
-        item { Text("Catalogue et exercices embarqués : leur mise à jour nécessite une nouvelle version de l’application. Les vidéos nécessitent Internet.", style = MaterialTheme.typography.bodySmall) }
-        item { TextButton(onClick = { uriHandler.openUri("https://lequartheuremaths.fr/mentions-legales.html") }) { Text("Mentions légales du site ↗") } }
-        item { TextButton(onClick = { uriHandler.openUri("https://lequartheuremaths.fr/donnees-personnelles.html") }) { Text("Données personnelles du site ↗") } }
+        item { TextButton(onClick = { legal = "mentions" }) { Text("Mentions légales") } }
+        item { TextButton(onClick = { legal = "privacy" }) { Text("Données personnelles") } }
+        item { Text("Le catalogue est embarqué dans l’app. Les vidéos nécessitent une connexion Internet.", style = MaterialTheme.typography.bodySmall) }
     }
-    if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("Effacer la progression ?") },
-        text = { Text("Cette action efface les résultats enregistrés sur cet appareil.") },
-        confirmButton = { TextButton(onClick = { progress.reset(); confirm = false }) { Text("Effacer") } },
-        dismissButton = { TextButton(onClick = { confirm = false }) { Text("Annuler") } })
+    if (legal != null) AlertDialog(onDismissRequest = { legal = null }, title = { Text(if (legal == "mentions") "Mentions légales" else "Données personnelles") },
+        text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (legal == "mentions") {
+                Text("Application officielle", style = MaterialTheme.typography.titleMedium)
+                Text("Le Quart d’Heure Maths est une application de ressources de mathématiques, de la 6e à la Terminale. Développement de l’application : Martin Berranger, à titre personnel.\nContact : contact@lequartheuremaths.fr")
+                Text("Éditeurs du site", style = MaterialTheme.typography.titleMedium)
+                Text("Florent Marty et Delphine Loze, professeurs de mathématiques, éditent le site lequartheuremaths.fr à titre personnel.\nContact : contact@lequartheuremaths.fr")
+                Text("Hébergement du site", style = MaterialTheme.typography.titleMedium)
+                Text("o2switch, 222-224 boulevard Gustave Flaubert, 63000 Clermont-Ferrand, France. Cet hébergement concerne le site web.")
+                Text("Propriété intellectuelle", style = MaterialTheme.typography.titleMedium)
+                Text("Les contenus, vidéos, exercices et documents appartiennent à leurs auteurs. Leur utilisation en classe ou pour réviser est autorisée par les éditeurs du site ; leur copie ou diffusion ailleurs nécessite une autorisation.")
+                Text("Services tiers", style = MaterialTheme.typography.titleMedium)
+                Text("Les vidéos sont proposées avec le lecteur YouTube. Leur disponibilité et leur fonctionnement dépendent de ce service et d’une connexion Internet.")
+            } else {
+                Text("Dans cette application", style = MaterialTheme.typography.titleMedium)
+                Text("Le thème, les favoris et les résultats des exercices sont conservés sur cet appareil pour personnaliser l’application et suivre tes progrès. Ils ne sont pas synchronisés avec le site. Tu peux effacer les résultats dans Mon espace et retirer chaque favori depuis son chapitre. La désinstallation efface ces données sur cet appareil.")
+                Text("Vidéos et liens extérieurs", style = MaterialTheme.typography.titleMedium)
+                Text("Lorsque tu ouvres une vidéo, le lecteur YouTube se connecte à ses serveurs. YouTube et Google peuvent recevoir des données techniques, notamment ton adresse IP, et utiliser des cookies ou identifiants selon leurs propres règles. L’ouverture du site utilise ton navigateur. Consulte les politiques de ces services pour connaître leurs pratiques.")
+                Text("Sur le site", style = MaterialTheme.typography.titleMedium)
+                Text("Le site dispose de sa propre politique de données personnelles. Certaines fonctionnalités du site utilisent notamment un code élève et des données de progression ; ces fonctionnalités ne sont pas synchronisées avec l’application.")
+                Text("Tes droits et contact", style = MaterialTheme.typography.titleMedium)
+                Text("Pour toute question concernant les données personnelles, contacte contact@lequartheuremaths.fr. Selon la situation, tu peux demander l’accès, la rectification ou l’effacement de tes données, ainsi que l’exercice de tes autres droits. Les parents peuvent accompagner les mineurs. Tu peux aussi adresser une réclamation à la CNIL.")
+            }
+        } }, confirmButton = { TextButton(onClick = { legal = null }) { Text("Fermer") } })
 }
 
 @Composable private fun YoutubePlayer(id: String) {
@@ -603,6 +653,12 @@ private class LocalProgress(context: Context) {
     fun state(key: String): Pair<Int, Boolean> {
         val ignored = revision; val item = data().optJSONObject(key)
         return Pair(item?.optInt("attempts", 0) ?: 0, item?.optBoolean("solved", false) ?: false)
+    }
+    fun isFavorite(id: String): Boolean { val ignored = revision; return preferences.getStringSet("favorites", emptySet())?.contains(id) == true }
+    fun toggleFavorite(id: String) {
+        val favorites = preferences.getStringSet("favorites", emptySet())?.toMutableSet() ?: mutableSetOf()
+        if (!favorites.add(id)) favorites.remove(id)
+        preferences.edit().putStringSet("favorites", favorites).apply(); revision++
     }
     fun reset() { preferences.edit().remove("records").apply(); revision++ }
 }

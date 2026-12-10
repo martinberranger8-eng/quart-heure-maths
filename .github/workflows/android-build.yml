@@ -1,0 +1,33 @@
+name: Compilation Android
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Tests et compilation de l’APK de test
+        working-directory: android
+        run: gradle --no-daemon testDebugUnitTest assembleDebug
+      - name: Vérifier les contenus embarqués
+        run: |
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          unzip -Z1 "$APK" > "$RUNNER_TEMP/apk-files.txt"
+          grep -q 'assets/site.json' "$RUNNER_TEMP/apk-files.txt"
+          grep -q 'assets/exercices/6e-n1-nombres-entiers.json' "$RUNNER_TEMP/apk-files.txt"
+          grep -q 'assets/variants/' "$RUNNER_TEMP/apk-files.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Android-0.1.8-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7
