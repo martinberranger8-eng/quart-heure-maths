@@ -9,7 +9,7 @@ moteur = (Path(__file__).resolve().parents[1] / 'QuartHeureMaths/MathEngine.swif
 def extract(start, end, text=None):
     s = text if text is not None else source
     a = s.index(start); return s[a:s.index(end,a)]
-code = 'import Foundation\n' + extract('// --- moteur ---', '// --- interface math ---', moteur) + extract('func plainNumber(', 'struct CompletionField') + extract('func completionEqual(', 'func supportedExercise') + extract('func erreurWhyOptions(', 'func typeLabel') + extract('struct CourseBlock:', 'struct CourseText:') + r'''
+code = 'import Foundation\n' + extract('// --- moteur ---', '// --- interface math ---', moteur) + extract('func plainNumber(', 'struct CompletionField') + extract('struct CompletionField', 'func completionEqual') + extract('func completionEqual(', 'func supportedExercise') + extract('func erreurWhyOptions(', 'func typeLabel') + extract('struct CourseBlock:', 'struct CourseText:') + r'''
 assert(completionEqual("-5/6", "−5/6", fraction: true))
 assert(completionEqual("5/-6", "−5/6", fraction: true))
 assert(!completionEqual("-10/12", "−5/6", fraction: true))
@@ -24,6 +24,16 @@ assert(fractionAnswer("f: 1/0") == nil)
 let blocks = courseBlocks("Introduction\n[retenir]Important[image]Suite[/retenir][exemple]Texte[/exemple]Fin")
 assert(blocks.map(\.kind) == ["text", "retenir", "image", "retenir", "exemple", "text"])
 assert(blocks.map(\.text) == ["Introduction", "Important", "", "Suite", "Texte", "Fin"])
+// Crochets littéraux : protégés à l'analyse, déprotégés à l'affichage (comme le site).
+assert(deprotegerMath("Un \\[2\\] encadré") == "Un [2] encadré")
+let protégé = protegerMath("A \\[7\\] puis [3;4;5] fin")
+assert(!protégé.contains("\\[") && protégé.contains("\u{E000}7\u{E001}"), "protégé : \(protégé)")
+assert(courseBlocks("Intro \\[image\\] gardée") .map(\.kind) == ["text"], "balise littérale mal protégée")
+let pp = completionPieces("Complète \\[7\\] puis [3;4;5] et la fin")
+assert(pp != nil && pp?.count == 3, "pièces : \(pp.map { $0.text } ?? [])")
+assert(pp?[0].text == "Complète [7] puis ", "préfixe : \(pp?.first?.text ?? "?")")
+assert(pp?[1].field?.choices == ["3", "4", "5"], "choix : \(pp?[1].field?.choices ?? [])")
+assert(pp?[2].text == " et la fin", "fin : \(pp?.last?.text ?? "?")")
 // Moteur de variables du site : tirage, substitution et égalité d'expressions.
 let env1 = tirerVariables("a=2..2 ; b=3|5 ; c=a*10")
 assert(env1["a"] == 2 && env1["c"] == 20 && (env1["b"] == 3 || env1["b"] == 5))

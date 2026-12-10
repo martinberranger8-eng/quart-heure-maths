@@ -1390,16 +1390,19 @@ struct CompletionField { let index: Int; let answer: String; let choices: [Strin
 struct CompletionPiece { let text: String; let field: CompletionField? }
 func completionPieces(_ body: String) -> [CompletionPiece]? {
     guard !body.contains("|") else { return nil }
+    // Crochets littéraux \[..\] neutralisés comme sur le site avant de repérer les cas [..].
+    let protégé = protegerMath(body)
     let regex = try! NSRegularExpression(pattern: "\\[([^\\[\\]]+)\\]")
-    let whole = body as NSString
-    let matches = regex.matches(in: body, range: NSRange(location: 0, length: whole.length))
+    let whole = protégé as NSString
+    let matches = regex.matches(in: protégé, range: NSRange(location: 0, length: whole.length))
     guard !matches.isEmpty else { return nil }
     var pieces: [CompletionPiece] = []; var offset = 0; var fieldIndex = 0
     for match in matches {
-        let prefix = whole.substring(with: NSRange(location: offset, length: match.range.location - offset))
-        if prefix.contains("[") || prefix.contains("]") { return nil }
+        let brut = whole.substring(with: NSRange(location: offset, length: match.range.location - offset))
+        if brut.contains("[") || brut.contains("]") { return nil }
+        let prefix = deprotegerMath(brut)
         if !prefix.isEmpty { pieces.append(CompletionPiece(text: prefix, field: nil)) }
-        let raw = whole.substring(with: match.range(at: 1)).trimmingCharacters(in: .whitespacesAndNewlines)
+        let raw = deprotegerMath(whole.substring(with: match.range(at: 1)).trimmingCharacters(in: .whitespacesAndNewlines))
         var choiceValues: [String] = []; var answer = raw; var isFraction = false
         if let fraction = fractionAnswer(raw) { answer = fraction; isFraction = true }
         else if raw.contains(";") {
@@ -1413,7 +1416,7 @@ func completionPieces(_ body: String) -> [CompletionPiece]? {
         pieces.append(CompletionPiece(text: "", field: CompletionField(index: fieldIndex, answer: answer, choices: choiceValues, fraction: isFraction)))
         fieldIndex += 1; offset = match.range.location + match.range.length
     }
-    let tail = whole.substring(from: offset)
+    let tail = deprotegerMath(whole.substring(from: offset))
     guard !tail.contains("[") && !tail.contains("]") else { return nil }
     if !tail.isEmpty { pieces.append(CompletionPiece(text: tail, field: nil)) }
     return pieces
@@ -1467,7 +1470,7 @@ func erreurWhyOptions(_ reponse: String) -> (options: [String], answer: String)?
     let answer = String(marked[0].dropFirst()).trimmingCharacters(in: .whitespacesAndNewlines)
     let options = parts.map { $0.hasPrefix("*") ? String($0.dropFirst()).trimmingCharacters(in: .whitespacesAndNewlines) : $0 }
     guard !answer.isEmpty, Set(options).count == options.count, options.count >= 2 else { return nil }
-    return (options, answer)
+    return (options.map { deprotegerMath($0) }, deprotegerMath(answer))
 }
 
 func typeLabel(_ type: String) -> String {
@@ -1639,7 +1642,7 @@ struct AnswerRow: View {
             if let prefix { Text(prefix).font(.subheadline.bold()).foregroundStyle(SitePalette.indigo).frame(width: 22) }
             else { Image(systemName: selected ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(selected ? SitePalette.indigo : Color.secondary) }
             if text.contains("$") { MathText(text: text) }
-            else { Text(text).foregroundStyle(.primary).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
+            else { Text(deprotegerMath(text)).foregroundStyle(.primary).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
             Spacer(minLength: 0)
         }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).padding(.horizontal, 13).padding(.vertical, 5)
             .background(SitePalette.indigo.opacity(selected ? 0.14 : 0.045), in: RoundedRectangle(cornerRadius: 14))
@@ -1695,7 +1698,7 @@ struct NativeExerciseView: View {
         case "vrai-faux": return choices.indices.allSatisfy { answers[$0] == expected[$0].uppercased().hasPrefix("V") }
         case "expression", "factoriser": return expressionsMathEgales(expressionInput, exercise.reponse) == true
         case "erreur":
-            let marquées = choices.filter { $0.hasPrefix("*") }.map { String($0.dropFirst()).trimmingCharacters(in: .whitespacesAndNewlines) }
+            let marquées = choices.filter { $0.hasPrefix("*") }.map { deprotegerMath(String($0.dropFirst()).trimmingCharacters(in: .whitespacesAndNewlines)) }
             guard let why = erreurWhyOptions(exercise.reponse) else { return false }
             return selected == Set(marquées) && selectedWhy == why.answer
         default: return selected == Set(expected)
@@ -1721,8 +1724,7 @@ struct NativeExerciseView: View {
             }
             ExercisePanel {
                 if !exercise.image.isEmpty { CourseImageView(name: exercise.image).accessibilityLabel("Illustration de l’exercice") }
-                if exercise.enonce.contains("$") { MathText(text: exercise.enonce) }
-                else { Text(exercise.enonce).font(.headline) }
+                MathOrTextView(text: exercise.enonce, font: .headline)
             }
             ExercisePanel("Ta réponse") {
                 if kind == "ordre" {
@@ -1780,7 +1782,7 @@ struct NativeExerciseView: View {
                 } else if kind == "erreur" {
                     Text("Sélectionne la première ligne fausse, puis explique pourquoi.").font(.footnote)
                     ForEach(choices, id: \.self) { choice in
-                        let label = choice.hasPrefix("*") ? String(choice.dropFirst()).trimmingCharacters(in: .whitespacesAndNewlines) : choice
+                        let label = deprotegerMath(choice.hasPrefix("*") ? String(choice.dropFirst()).trimmingCharacters(in: .whitespacesAndNewlines) : choice)
                         Button {
                             checked = false; selected = [label]
                         } label: { AnswerRow(text: label, selected: selected.contains(label)) }
@@ -1789,7 +1791,7 @@ struct NativeExerciseView: View {
                     if let why = erreurWhyOptions(exercise.reponse) {
                         Picker("Pourquoi ?", selection: $selectedWhy) {
                             Text("Choisir…").tag(nil as String?)
-                            ForEach(why.options, id: \.self) { option in Text(option).tag(Optional(option)) }
+                            ForEach(why.options, id: \.self) { option in Text(deprotegerMath(option)).tag(Optional(option)) }
                         }
                     }
                 } else {
@@ -1815,7 +1817,7 @@ struct NativeExerciseView: View {
                     Label(wasCorrect ? "Bonne réponse !" : "Ce n’est pas encore ça", systemImage: wasCorrect ? "checkmark.circle.fill" : "arrow.triangle.2.circlepath.circle.fill")
                         .font(.headline).foregroundStyle(wasCorrect ? Color.green : SitePalette.indigo)
                     if correctionText.contains("$") { MathText(text: correctionText) }
-                    else { Text(correctionText).lineSpacing(4) }
+                    else { Text(deprotegerMath(correctionText)).lineSpacing(4) }
                 }
             }
             if !exercise.aide.isEmpty {
@@ -1823,7 +1825,7 @@ struct NativeExerciseView: View {
                     HStack { Label(hint ? "Masquer le coup de pouce" : "Coup de pouce", systemImage: "lightbulb.fill").font(.headline); Spacer(); Image(systemName: hint ? "chevron.up" : "chevron.down").font(.caption.bold()) }
                 }; if hint { Group {
                     if exercise.aide.contains("$") { MathText(text: exercise.aide) }
-                    else { Text(exercise.aide).lineSpacing(4) }
+                    else { Text(deprotegerMath(exercise.aide)).lineSpacing(4) }
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(14).background(SitePalette.indigo.opacity(0.08), in: RoundedRectangle(cornerRadius: 14)) } }
             }
             if !record.exercise.variables.isEmpty || record.alternatives.count > 1 {
@@ -1878,8 +1880,10 @@ struct CourseBlock: Identifiable {
     let text: String
 }
 func courseBlocks(_ source: String) -> [CourseBlock] {
-    guard let regex = try? NSRegularExpression(pattern: "\\[(?:/?retenir|/?exemple|image)\\]") else { return [CourseBlock(id: 0, kind: "text", text: source)] }
-    let ns = source as NSString
+    // Crochets littéraux \[..\] neutralisés avant de repérer les balises du cours.
+    let protégé = protegerMath(source)
+    guard let regex = try? NSRegularExpression(pattern: "\\[(?:/?retenir|/?exemple|image)\\]") else { return [CourseBlock(id: 0, kind: "text", text: protégé)] }
+    let ns = protégé as NSString
     var blocks: [CourseBlock] = [], position = 0, kind = "text"
     for match in regex.matches(in: source, range: NSRange(location: 0, length: ns.length)) {
         let segment = ns.substring(with: NSRange(location: position, length: match.range.location - position)).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1903,12 +1907,12 @@ struct CourseText: View {
         let hasHeading = first.hasPrefix("# ") || first.hasPrefix("## ") || first.hasPrefix("### ")
         VStack(alignment: .leading, spacing: 10) {
             if hasHeading {
-                Text(String(first.drop(while: { $0 == "#" || $0 == " " }))).font(.title3.bold()).foregroundStyle(SitePalette.indigo)
+                Text(deprotegerMath(String(first.drop(while: { $0 == "#" || $0 == " " })))).font(.title3.bold()).foregroundStyle(SitePalette.indigo)
             }
             let body = hasHeading ? lines.dropFirst().joined(separator: "\n") : text
             if !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 if body.contains("$") { MathText(text: readableCourse(body)) }
-                else { Text(readableCourse(body)).lineSpacing(5).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled) }
+                else { Text(deprotegerMath(readableCourse(body))).lineSpacing(5).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled) }
             }
         }.frame(maxWidth: .infinity, alignment: .leading)
     }

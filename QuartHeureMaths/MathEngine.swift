@@ -274,6 +274,23 @@ func firstRegexMatch(_ pattern: String, in text: String) -> [String]? {
     return captures
 }
 
+// Crochets littéraux : le stockage écrit \[ et \] pour ne pas être confondu avec le balisage.
+func protegerMath(_ s: String) -> String {
+    guard s.contains("\\") else { return s }
+    var t = s.replacingOccurrences(of: "\\[([^\\[\\]\\n]*)\\]", with: "\u{E000}$1\u{E001}", options: .regularExpression)
+    t = t.replacingOccurrences(of: "\\[", with: "\u{E000}")
+    t = t.replacingOccurrences(of: "\\]", with: "\u{E001}")
+    return t
+}
+
+func deprotegerMath(_ s: String) -> String {
+    guard s.contains("\u{E000}") || s.contains("\\") else { return s }
+    return s.replacingOccurrences(of: "\u{E000}", with: "[")
+        .replacingOccurrences(of: "\u{E001}", with: "]")
+        .replacingOccurrences(of: "\\[", with: "[")
+        .replacingOccurrences(of: "\\]", with: "]")
+}
+
 // --- interface math ---
 
 // Texte avec formules : rendu KaTeX identique au site (les $…$ deviennent des formules).
@@ -282,7 +299,7 @@ struct MathText: View {
     @Environment(\.colorScheme) private var scheme
     @State private var height: CGFloat = 40
     var body: some View {
-        MathWebView(text: text, isDark: scheme == .dark, height: $height)
+        MathWebView(text: deprotegerMath(text), isDark: scheme == .dark, height: $height)
             .frame(height: max(28, height))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(text)
@@ -372,6 +389,6 @@ struct MathOrTextView: View {
     var font: Font = .body
     var body: some View {
         if text.contains("$") { MathText(text: text) }
-        else { Text(text).font(font) }
+        else { Text(deprotegerMath(text)).font(font) }
     }
 }
