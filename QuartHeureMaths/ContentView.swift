@@ -463,23 +463,21 @@ struct SiteHomeView: View {
                         VStack(alignment: .leading, spacing: 12) {
                             HStack(alignment: .center, spacing: 12) {
                                 ZStack {
-                                    RoundedRectangle(cornerRadius: 16, style: .continuous).fill(LinearGradient(colors: [tint, tint.opacity(0.7)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                                    Image(systemName: level.symbol).font(.title2).foregroundStyle(.white)
-                                }.frame(width: 52, height: 52).shadow(color: tint.opacity(0.35), radius: 7, y: 3)
+                                    RoundedRectangle(cornerRadius: 14, style: .continuous).fill(LinearGradient(colors: [tint, tint.opacity(0.7)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                    Image(systemName: level.symbol).font(.headline).foregroundStyle(.white)
+                                }.frame(width: 44, height: 44).shadow(color: tint.opacity(0.35), radius: 6, y: 2)
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text(level.name).font(.headline).foregroundStyle(.primary)
-                                    Text(chapters.isEmpty ? "Bientôt" : "\(chapters.count) chapitre\(chapters.count > 1 ? "s" : "")").font(.caption).foregroundStyle(.secondary)
+                                    Text(level.name).font(.headline).foregroundStyle(.primary).lineLimit(1).minimumScaleFactor(0.8)
+                                    Text(chapters.isEmpty ? "Bientôt" : "\(chapters.count) chapitre\(chapters.count > 1 ? "s" : "")").font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.75)
                                 }
-                                Spacer(minLength: 4)
+                                Spacer(minLength: 2)
                                 Image(systemName: "arrow.up.right").font(.caption.bold()).foregroundStyle(SitePalette.indigo)
                             }
                             if !chapters.isEmpty {
-                                HStack(spacing: 8) {
-                                    if videos > 0 { SiteBadge(title: "\(videos) vidéo\(videos > 1 ? "s" : "")", icon: "play.rectangle") }
-                                    SiteBadge(title: "\(chapters.flatMap(\.sousParties).count) notions", icon: "text.book.closed")
-                                }
+                                Text(levelInfoLine(videos: videos, notions: chapters.flatMap(\.sousParties).count))
+                                    .font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
                             }
-                        }.frame(maxWidth: .infinity, minHeight: appearance.compactCards ? 104 : 120, alignment: .topLeading).padding(16).modifier(SiteCard())
+                        }.frame(maxWidth: .infinity, minHeight: appearance.compactCards ? 96 : 112, alignment: .topLeading).padding(16).modifier(SiteCard())
                             .contentShape(RoundedRectangle(cornerRadius: 22))
                     }.buttonStyle(.plain).accessibilityIdentifier("level.\(level.id)")
                 }
@@ -804,6 +802,12 @@ func chapterIcon(_ section: String) -> String {
     return "plus.forwardslash.minus"
 }
 func levelName(_ id: String) -> String { Level.all.first(where: { $0.id == id })?.name ?? id }
+func levelInfoLine(videos: Int, notions: Int) -> String {
+    var parts: [String] = []
+    if videos > 0 { parts.append("\(videos) vidéo\(videos > 1 ? "s" : "")") }
+    if notions > 0 { parts.append("\(notions) notion\(notions > 1 ? "s" : "")") }
+    return parts.joined(separator: " · ")
+}
 
 struct LevelView: View {
     let level: Level
