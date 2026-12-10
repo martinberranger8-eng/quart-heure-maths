@@ -33,6 +33,19 @@ final class NavigationUITests: XCTestCase {
         attachment.lifetime = .keepAlways
         add(attachment)
     }
+    // Fait défiler jusqu'à ce que l'élément soit visible ; remonte si besoin.
+    @discardableResult
+    private func scrollToHittable(_ element: XCUIElement, app: XCUIApplication, maxSwipes: Int = 8) -> Bool {
+        for _ in 0..<maxSwipes {
+            if element.exists && element.isHittable { return true }
+            app.swipeUp()
+        }
+        for _ in 0..<maxSwipes {
+            if element.exists && element.isHittable { return true }
+            app.swipeDown()
+        }
+        return element.exists && element.isHittable
+    }
 
     func testTabsSettingsAndLegalSheets() {
         let app = XCUIApplication()
@@ -76,23 +89,20 @@ final class NavigationUITests: XCTestCase {
         XCTAssertTrue(dark.waitForExistence(timeout: 10))
         XCTAssertTrue(dark.isSelected, "Le choix du thème doit rester enregistré après un redémarrage.")
         expectAppearance(app, dark: true, label: "07-sombre-apres-redemarrage")
-        app.swipeUp()
         let legal = app.buttons["settings.mentions"]
-        if !legal.isHittable { app.swipeUp() }
         XCTAssertTrue(legal.waitForExistence(timeout: 10))
+        XCTAssertTrue(scrollToHittable(legal, app: app), "Mentions légales doit être atteignable")
         legal.tap()
         XCTAssertTrue(app.staticTexts["Éditeurs du site"].waitForExistence(timeout: 10))
         expectAppearance(app, dark: true, label: "08-mentions-sombre")
         app.buttons["Fermer"].tap()
         let privacy = app.buttons["settings.privacy"]
-        if !privacy.isHittable { app.swipeUp() }
         XCTAssertTrue(privacy.waitForExistence(timeout: 10))
+        XCTAssertTrue(scrollToHittable(privacy, app: app), "Données personnelles doit être atteignable")
         privacy.tap()
         XCTAssertTrue(app.staticTexts["Dans cette application"].waitForExistence(timeout: 10))
         app.buttons["Fermer"].tap()
-        app.swipeDown()
-        if !automatic.isHittable { app.swipeDown() }
-        if automatic.waitForExistence(timeout: 5) && automatic.isHittable { automatic.tap() }
+        if scrollToHittable(automatic, app: app, maxSwipes: 10) { automatic.tap() }
         tabs.buttons["Accueil"].tap()
         let level = app.buttons["level.6e"]
         XCTAssertTrue(level.waitForExistence(timeout: 10))
@@ -136,5 +146,48 @@ final class NavigationUITests: XCTestCase {
         automatic.tap()
         XCTAssertTrue(automatic.isSelected)
         expectAppearance(app, dark: true, label: "10-auto-systeme-sombre")
+    }
+
+    func testPersonalizationPersist() {
+        let app = XCUIApplication()
+        app.launch()
+        let settings = app.tabBars.buttons["Réglages"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 20))
+        settings.tap()
+        let ocean = app.buttons["accent.ocean"]
+        XCTAssertTrue(ocean.waitForExistence(timeout: 10))
+        XCTAssertTrue(scrollToHittable(ocean, app: app), "Le choix de couleur doit être atteignable")
+        ocean.tap()
+        XCTAssertTrue(ocean.isSelected)
+        let dusk = app.buttons["background.dusk"]
+        XCTAssertTrue(dusk.waitForExistence(timeout: 5))
+        XCTAssertTrue(scrollToHittable(dusk, app: app), "Le choix de fond doit être atteignable")
+        dusk.tap()
+        XCTAssertTrue(dusk.isSelected)
+        let decorations = app.buttons["setting.decorations"]
+        XCTAssertTrue(decorations.waitForExistence(timeout: 5))
+        XCTAssertTrue(scrollToHittable(decorations, app: app), "L'option de décoration doit être atteignable")
+        if decorations.isSelected { decorations.tap() }
+        XCTAssertFalse(decorations.isSelected)
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(settings.waitForExistence(timeout: 20))
+        settings.tap()
+        XCTAssertTrue(ocean.waitForExistence(timeout: 10))
+        XCTAssertTrue(ocean.isSelected, "La couleur choisie doit rester après redémarrage")
+        XCTAssertTrue(dusk.waitForExistence(timeout: 5))
+        XCTAssertTrue(dusk.isSelected, "Le fond choisi doit rester après redémarrage")
+        // Retour aux réglages d'origine pour les autres tests de la suite.
+        XCTAssertTrue(scrollToHittable(ocean, app: app))
+        let indigo = app.buttons["accent.indigo"]
+        XCTAssertTrue(scrollToHittable(indigo, app: app), "La couleur par défaut doit être atteignable")
+        indigo.tap()
+        let aurora = app.buttons["background.aurora"]
+        XCTAssertTrue(scrollToHittable(aurora, app: app), "Le fond par défaut doit être atteignable")
+        aurora.tap()
+        let decorationsAfter = app.buttons["setting.decorations"]
+        XCTAssertTrue(scrollToHittable(decorationsAfter, app: app))
+        if !decorationsAfter.isSelected { decorationsAfter.tap() }
+        XCTAssertTrue(decorationsAfter.isSelected)
     }
 }

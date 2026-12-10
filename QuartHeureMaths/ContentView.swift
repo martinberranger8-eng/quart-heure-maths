@@ -95,24 +95,157 @@ struct GlassHero: ViewModifier {
     }
 }
 
+// Options de personnalisation : couleur, fond, icône et affichage.
+struct AccentTheme: Identifiable, Hashable {
+    let id: String
+    let name: String
+    let light: (CGFloat, CGFloat, CGFloat)
+    let dark: (CGFloat, CGFloat, CGFloat)
+    let heroTop: (CGFloat, CGFloat, CGFloat)
+    let heroBottom: (CGFloat, CGFloat, CGFloat)
+    static let all: [AccentTheme] = [
+        AccentTheme(id: "indigo", name: "Indigo", light: (67/255, 56/255, 202/255), dark: (165/255, 180/255, 252/255),
+                    heroTop: (39/255, 35/255, 125/255), heroBottom: (91/255, 62/255, 190/255)),
+        AccentTheme(id: "violet", name: "Violet", light: (109/255, 40/255, 217/255), dark: (196/255, 181/255, 253/255),
+                    heroTop: (58/255, 16/255, 112/255), heroBottom: (124/255, 58/255, 237/255)),
+        AccentTheme(id: "ocean", name: "Océan", light: (2/255, 132/255, 199/255), dark: (125/255, 211/255, 252/255),
+                    heroTop: (12/255, 74/255, 110/255), heroBottom: (14/255, 116/255, 144/255)),
+        AccentTheme(id: "forest", name: "Forêt", light: (5/255, 120/255, 85/255), dark: (110/255, 231/255, 183/255),
+                    heroTop: (6/255, 78/255, 59/255), heroBottom: (5/255, 150/255, 105/255)),
+        AccentTheme(id: "sunset", name: "Soleil", light: (194/255, 65/255, 12/255), dark: (253/255, 186/255, 116/255),
+                    heroTop: (124/255, 45/255, 18/255), heroBottom: (220/255, 90/255, 18/255)),
+        AccentTheme(id: "rose", name: "Rose", light: (190/255, 24/255, 93/255), dark: (249/255, 168/255, 212/255),
+                    heroTop: (112/255, 11/255, 55/255), heroBottom: (200/255, 42/255, 100/255)),
+    ]
+    static func theme(id: String) -> AccentTheme { all.first { $0.id == id } ?? all[0] }
+    func color(dark: Bool) -> Color {
+        let c = dark ? self.dark : self.light
+        return Color(red: c.0, green: c.1, blue: c.2)
+    }
+    var heroColors: [Color] {
+        [Color(red: heroTop.0, green: heroTop.1, blue: heroTop.2), Color(red: heroBottom.0, green: heroBottom.1, blue: heroBottom.2)]
+    }
+    var uiColor: UIColor {
+        UIColor { trait in self.color(trait.userInterfaceStyle == .dark) }
+    }
+}
+
+// Fonds d'écrans ; chaque style existe en clair et en sombre.
+struct BackgroundTheme: Identifiable, Hashable {
+    let id: String
+    let name: String
+    let flat: Bool
+    let light: [Color]
+    let dark: [Color]
+    static let all: [BackgroundTheme] = [
+        BackgroundTheme(id: "aurora", name: "Aurore", flat: false,
+                        light: [Color(red: 237/255, green: 233/255, blue: 254/255), Color(red: 219/255, green: 234/255, blue: 254/255)],
+                        dark: [Color(red: 18/255, green: 18/255, blue: 42/255), Color(red: 15/255, green: 26/255, blue: 51/255)]),
+        BackgroundTheme(id: "plain", name: "Uni", flat: true,
+                        light: [Color(red: 0.968, green: 0.973, blue: 0.992)],
+                        dark: [Color(red: 0.075, green: 0.075, blue: 0.161)]),
+        BackgroundTheme(id: "ocean", name: "Océan", flat: false,
+                        light: [Color(red: 224/255, green: 242/255, blue: 254/255), Color(red: 207/255, green: 250/255, blue: 254/255)],
+                        dark: [Color(red: 8/255, green: 34/255, blue: 55/255), Color(red: 7/255, green: 24/255, blue: 43/255)]),
+        BackgroundTheme(id: "dusk", name: "Crépuscule", flat: false,
+                        light: [Color(red: 253/255, green: 231/255, blue: 255/255), Color(red: 231/255, green: 224/255, blue: 255/255)],
+                        dark: [Color(red: 27/255, green: 16/255, blue: 54/255), Color(red: 21/255, green: 18/255, blue: 51/255)]),
+    ]
+    static func theme(id: String) -> BackgroundTheme { all.first { $0.id == id } ?? all[0] }
+    func colors(dark: Bool) -> [Color] { dark ? self.dark : self.light }
+}
+
+// Icône de l'app : uniquement classique ou saisonnière hivernale.
+struct IconOption: Identifiable, Hashable {
+    let id: String
+    let name: String
+    let alternateName: String?
+    static let classic = IconOption(id: "classic", name: "Classique", alternateName: nil)
+    static let winter = IconOption(id: "winter", name: "Hivernale", alternateName: "Hiver")
+    static let all = [classic, winter]
+    static func option(id: String) -> IconOption { all.first { $0.id == id } ?? classic }
+}
+
 // Shared across the UIKit tab controller and all SwiftUI hosting controllers.
 @MainActor final class AppearanceController: ObservableObject {
+    static let shared = AppearanceController()
     @Published private(set) var selection: String
-    private let key = "appearance.theme"
-    init() {
-        let saved = UserDefaults.standard.string(forKey: "appearance.theme") ?? "automatic"
-        selection = ["automatic", "light", "dark"].contains(saved) ? saved : "automatic"
+    @Published private(set) var accentID: String
+    @Published private(set) var backgroundID: String
+    @Published private(set) var iconStyle: String
+    @Published private(set) var decorations: Bool
+    @Published private(set) var compactCards: Bool
+    private let themeKey = "appearance.theme"
+    private let accentKey = "appearance.accent"
+    private let backgroundKey = "appearance.background"
+    private let iconKey = "appearance.icon"
+    private let decorationsKey = "appearance.decorations"
+    private let compactKey = "appearance.compact"
+    private init() {
+        let defaults = UserDefaults.standard
+        let savedTheme = defaults.string(forKey: themeKey) ?? "automatic"
+        selection = ["automatic", "light", "dark"].contains(savedTheme) ? savedTheme : "automatic"
+        let savedAccent = defaults.string(forKey: accentKey) ?? AccentTheme.all[0].id
+        accentID = AccentTheme.all.contains { $0.id == savedAccent } ? savedAccent : AccentTheme.all[0].id
+        let savedBackground = defaults.string(forKey: backgroundKey) ?? BackgroundTheme.all[0].id
+        backgroundID = BackgroundTheme.all.contains { $0.id == savedBackground } ? savedBackground : BackgroundTheme.all[0].id
+        let savedIcon = defaults.string(forKey: iconKey) ?? IconOption.classic.id
+        iconStyle = IconOption.all.contains { $0.id == savedIcon } ? savedIcon : IconOption.classic.id
+        decorations = defaults.object(forKey: decorationsKey) as? Bool ?? true
+        compactCards = defaults.object(forKey: compactKey) as? Bool ?? false
     }
     func select(_ value: String) {
         guard ["automatic", "light", "dark"].contains(value) else { return }
-        UserDefaults.standard.set(value, forKey: key)
+        UserDefaults.standard.set(value, forKey: themeKey)
         selection = value
+    }
+    func selectAccent(_ id: String) {
+        guard AccentTheme.all.contains(where: { $0.id == id }) else { return }
+        UserDefaults.standard.set(id, forKey: accentKey)
+        accentID = id
+    }
+    func selectBackground(_ id: String) {
+        guard BackgroundTheme.all.contains(where: { $0.id == id }) else { return }
+        UserDefaults.standard.set(id, forKey: backgroundKey)
+        backgroundID = id
+    }
+    func selectIcon(_ id: String) {
+        guard let option = IconOption.all.first(where: { $0.id == id }) else { return }
+        UserDefaults.standard.set(option.id, forKey: iconKey)
+        iconStyle = option.id
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-qhm-preview") { return }
+        #endif
+        UIApplication.shared.setAlternateIconName(option.alternateName) { _ in }
+    }
+    func toggleDecorations() {
+        decorations.toggle()
+        UserDefaults.standard.set(decorations, forKey: decorationsKey)
+    }
+    func toggleCompact() {
+        compactCards.toggle()
+        UserDefaults.standard.set(compactCards, forKey: compactKey)
+    }
+    // L'icône choisie est conservée ; couleurs et options reviennent aux réglages d'origine.
+    func resetAppearance() {
+        select("automatic")
+        selectAccent(AccentTheme.all[0].id)
+        selectBackground(BackgroundTheme.all[0].id)
+        if decorations != true { toggleDecorations() }
+        if compactCards != false { toggleCompact() }
     }
     var scheme: ColorScheme? {
         switch selection { case "light": return .light; case "dark": return .dark; default: return nil }
     }
     var uiStyle: UIUserInterfaceStyle {
         switch selection { case "light": return .light; case "dark": return .dark; default: return .unspecified }
+    }
+    var accent: Color {
+        let theme = AccentTheme.theme(id: accentID)
+        return Color(uiColor: UIColor { trait in theme.color(trait.userInterfaceStyle == .dark) })
+    }
+    var accentUIColor: UIColor {
+        AccentTheme.theme(id: accentID).uiColor
     }
 }
 struct ThemedTabRoot<Content: View>: View {
@@ -129,7 +262,7 @@ struct ContentView: View {
     @StateObject private var catalog = Catalog()
     @StateObject private var progress = LocalProgress()
     @State private var selectedTab: Int
-    @StateObject private var appearance = AppearanceController()
+    @StateObject private var appearance = AppearanceController.shared
     init(initialTab: Int = 0) { _selectedTab = State(initialValue: initialTab) }
     var body: some View {
         NativeMathTabShell(selectedTab: $selectedTab, catalog: catalog, progress: progress, appearance: appearance)
@@ -154,9 +287,7 @@ struct NativeMathTabShell: UIViewControllerRepresentable {
         settings.tabBarItem = UITabBarItem(title: "Réglages", image: UIImage(systemName: "gearshape"), selectedImage: UIImage(systemName: "gearshape.fill"))
         [home, space, settings].forEach { $0.view.backgroundColor = .clear }
         controller.setViewControllers([home, space, settings], animated: false)
-        let selected = UIColor { trait in
-            trait.userInterfaceStyle == .dark ? UIColor(red: 165/255, green: 180/255, blue: 252/255, alpha: 1) : UIColor(red: 67/255, green: 56/255, blue: 202/255, alpha: 1)
-        }
+        let selected = AppearanceController.shared.accentUIColor
         if #unavailable(iOS 26.0) {
             let appearance = UITabBarAppearance()
             appearance.configureWithDefaultBackground()
@@ -182,6 +313,7 @@ struct NativeMathTabShell: UIViewControllerRepresentable {
         updateAppearance(controller)
     }
     private func updateAppearance(_ controller: UITabBarController) {
+        controller.tabBar.tintColor = appearance.accentUIColor
         let style = appearance.uiStyle
         if controller.overrideUserInterfaceStyle != style { controller.overrideUserInterfaceStyle = style }
         // UIHostingController instances have independent SwiftUI environments. Keep the
@@ -201,6 +333,7 @@ struct NativeMathTabShell: UIViewControllerRepresentable {
 
 struct HomeTabView: View {
     @ObservedObject var catalog: Catalog
+    @EnvironmentObject private var appearance: AppearanceController
     @State private var globalSearch = ""
     var body: some View {
         NavigationStack {
@@ -226,9 +359,12 @@ struct HomeTabView: View {
 enum SitePalette {
     static let violet = Color(red: 109/255, green: 40/255, blue: 217/255)
     static let orange = Color(red: 245/255, green: 158/255, blue: 11/255)
-    static let indigo = Color(uiColor: UIColor { trait in
-        trait.userInterfaceStyle == .dark ? UIColor(red: 165/255, green: 180/255, blue: 252/255, alpha: 1) : UIColor(red: 67/255, green: 56/255, blue: 202/255, alpha: 1)
-    })
+    // La couleur principale suit l'accentuation choisie dans les réglages.
+    static var indigo: Color { AppearanceController.shared.accent }
+    static func heroGradient(_ theme: AccentTheme? = nil) -> LinearGradient {
+        LinearGradient(colors: (theme ?? AccentTheme.theme(id: AppearanceController.shared.accentID)).heroColors,
+                       startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
     static let card = Color(uiColor: UIColor { trait in
         trait.userInterfaceStyle == .dark ? UIColor(red: 28/255, green: 30/255, blue: 58/255, alpha: 1) : .white
     })
@@ -236,28 +372,19 @@ enum SitePalette {
 
 struct SiteHomeView: View {
     @ObservedObject var catalog: Catalog
+    @EnvironmentObject private var appearance: AppearanceController
+    @EnvironmentObject private var progress: LocalProgress
     @Environment(\.colorScheme) private var scheme
     private var isDark: Bool { scheme == .dark }
+    private var resumeChapter: Chapter? {
+        guard let id = progress.lastChapterID else { return nil }
+        return catalog.chapters.first { $0.id == id }
+    }
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 26) {
-                ZStack {
-                    LinearGradient(colors: isDark ? [Color(red: 50/255, green: 36/255, blue: 77/255), Color(red: 38/255, green: 67/255, blue: 80/255)] : [Color(red: 237/255, green: 230/255, blue: 251/255), Color(red: 246/255, green: 234/255, blue: 247/255), Color(red: 227/255, green: 243/255, blue: 250/255)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                    GeometryReader { proxy in
-                        Text("a² + b²").position(x: proxy.size.width * 0.15, y: 36)
-                        Text("π").position(x: proxy.size.width * 0.87, y: 42)
-                        Text("x + y").position(x: proxy.size.width * 0.16, y: proxy.size.height - 30)
-                        Text("÷").position(x: proxy.size.width * 0.88, y: proxy.size.height - 35)
-                    }.font(.system(.title3, design: .serif).italic()).foregroundStyle(SitePalette.indigo.opacity(0.19)).accessibilityHidden(true)
-                    VStack(spacing: 12) {
-                        Image("SiteLogo").resizable().scaledToFit().frame(width: 74, height: 74).accessibilityLabel("Logo Le Quart d’Heure Maths")
-                        Text("Le Quart d’Heure Maths").font(.title.bold()).multilineTextAlignment(.center).foregroundStyle(SitePalette.indigo).fixedSize(horizontal: false, vertical: true)
-                        Text("Vidéos courtes, exercices interactifs et progressifs, suivi de vos progrès.")
-                            .font(.subheadline).multilineTextAlignment(.center).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                        Label("De la 6e à la Terminale", systemImage: "sparkles").font(.caption.bold())
-                            .padding(.horizontal, 14).padding(.vertical, 8).modifier(GlassHero())
-                    }.padding(.vertical, 28).padding(.horizontal, 26)
-                }.clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+            VStack(alignment: .leading, spacing: appearance.compactCards ? 18 : 26) {
+                hero
+                if let chapter = resumeChapter { resumeCard(chapter) }
                 levelGroup("Collège", subtitle: "Construis des bases solides", levels: Array(Level.all.prefix(4)), tint: SitePalette.violet)
                 levelGroup("Lycée", subtitle: "Continue à progresser", levels: Array(Level.all.dropFirst(4)), tint: SitePalette.orange)
                 Label("Les vidéos nécessitent une connexion Internet ; tes progrès restent sur cet appareil.", systemImage: "info.circle")
@@ -265,34 +392,86 @@ struct SiteHomeView: View {
             }.frame(maxWidth: 950).padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 32)
         }.background(SiteBackground())
     }
+    private var hero: some View {
+        ZStack {
+            LinearGradient(colors: isDark ? [Color(red: 50/255, green: 36/255, blue: 77/255), Color(red: 38/255, green: 67/255, blue: 80/255)] : [Color(red: 237/255, green: 230/255, blue: 251/255), Color(red: 246/255, green: 234/255, blue: 247/255), Color(red: 227/255, green: 243/255, blue: 250/255)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            if appearance.decorations {
+                GeometryReader { proxy in
+                    Text("a² + b²").position(x: proxy.size.width * 0.14, y: 34)
+                    Text("π").position(x: proxy.size.width * 0.88, y: 44)
+                    Text("x + y").position(x: proxy.size.width * 0.15, y: proxy.size.height - 28)
+                    Text("÷").position(x: proxy.size.width * 0.87, y: proxy.size.height - 34)
+                }.font(.system(.title3, design: .serif).italic()).foregroundStyle(SitePalette.indigo.opacity(0.22)).accessibilityHidden(true)
+            }
+            VStack(spacing: 14) {
+                Image("SiteLogo").resizable().scaledToFit().frame(width: 86, height: 86)
+                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(.white.opacity(0.65), lineWidth: 2))
+                    .shadow(color: SitePalette.indigo.opacity(0.25), radius: 16, y: 8)
+                    .accessibilityLabel("Logo Le Quart d’Heure Maths")
+                VStack(spacing: 6) {
+                    Text("Le Quart d’Heure Maths").font(.system(.largeTitle, design: .rounded).weight(.heavy)).multilineTextAlignment(.center).foregroundStyle(SitePalette.indigo).fixedSize(horizontal: false, vertical: true)
+                    Text("Vidéos courtes, exercices interactifs et progressifs, suivi de tes progrès.")
+                        .font(.subheadline).multilineTextAlignment(.center).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                HStack(spacing: 8) {
+                    Label("De la 6e à la Terminale", systemImage: "sparkles")
+                    Label("Vidéos et exercices", systemImage: "play.rectangle")
+                }.font(.caption.bold())
+                    .padding(.horizontal, 12).padding(.vertical, 8).modifier(GlassHero())
+            }.padding(.vertical, 30).padding(.horizontal, 26)
+        }.clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+    }
+    private func resumeCard(_ chapter: Chapter) -> some View {
+        NavigationLink { ChapterView(chapter: chapter, exerciseFiles: catalog.exerciseFiles) } label: {
+            HStack(spacing: 14) {
+                Image(systemName: "bookmark.fill").font(.title3).foregroundStyle(.white)
+                    .frame(width: 50, height: 50).background(SitePalette.heroGradient(), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("REPRENDRE").font(.caption2.bold()).tracking(1).foregroundStyle(SitePalette.indigo)
+                    Text(chapterParts(chapter.chapitre).title).font(.headline).foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true)
+                    Text(levelName(chapter.niveau) + " · " + chapter.section).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(SitePalette.indigo)
+            }.padding(16).modifier(SiteCard())
+        }.buttonStyle(.plain).accessibilityIdentifier("home.resume")
+    }
     private func levelGroup(_ title: String, subtitle: String, levels: [Level], tint: Color) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 10) {
-                RoundedRectangle(cornerRadius: 3).fill(tint).frame(width: 5, height: 40)
+            HStack(alignment: .center, spacing: 10) {
+                RoundedRectangle(cornerRadius: 3).fill(LinearGradient(colors: [tint, tint.opacity(0.55)], startPoint: .top, endPoint: .bottom)).frame(width: 5, height: 42)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(.title2.bold())
                     Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
                 }
+                Spacer()
             }.padding(.horizontal, 3)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 12)], spacing: 12) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 165), spacing: 12)], spacing: 12) {
                 ForEach(levels) { level in
                     let chapters = catalog.chapters.filter { $0.niveau == level.id }
                     let videos = chapters.flatMap(\.sousParties).flatMap(\.videos).filter { youtubeID($0) != nil }.count
                     NavigationLink(value: level) {
                         VStack(alignment: .leading, spacing: 12) {
-                            HStack(alignment: .top) {
-                                Image(systemName: level.symbol).font(.title2).foregroundStyle(.white).frame(width: 44, height: 44).background(tint, in: RoundedRectangle(cornerRadius: 14))
+                            HStack(alignment: .center, spacing: 12) {
+                                ZStack {
+                                    RoundedRectangle(cornerRadius: 16, style: .continuous).fill(LinearGradient(colors: [tint, tint.opacity(0.7)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                    Image(systemName: level.symbol).font(.title2).foregroundStyle(.white)
+                                }.frame(width: 52, height: 52).shadow(color: tint.opacity(0.35), radius: 7, y: 3)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(level.name).font(.headline).foregroundStyle(.primary)
+                                    Text(chapters.isEmpty ? "Bientôt" : "\(chapters.count) chapitre\(chapters.count > 1 ? "s" : "")").font(.caption).foregroundStyle(.secondary)
+                                }
                                 Spacer(minLength: 4)
                                 Image(systemName: "arrow.up.right").font(.caption.bold()).foregroundStyle(SitePalette.indigo)
                             }
-                            Text(level.name).font(.headline).foregroundStyle(.primary).frame(maxWidth: .infinity, alignment: .leading)
-                            if chapters.isEmpty { Text("Bientôt").font(.subheadline).foregroundStyle(.secondary) }
-                            else {
-                                Label("\(chapters.count) chapitres", systemImage: "folder").font(.caption).foregroundStyle(.secondary)
-                                if videos > 0 { Label("\(videos) vidéo\(videos > 1 ? "s" : "")", systemImage: "play.rectangle").font(.caption).foregroundStyle(.secondary) }
-                                Text("Voir les chapitres →").font(.caption.bold()).foregroundStyle(SitePalette.indigo)
+                            if !chapters.isEmpty {
+                                HStack(spacing: 8) {
+                                    if videos > 0 { SiteBadge(title: "\(videos) vidéo\(videos > 1 ? "s" : "")", icon: "play.rectangle") }
+                                    SiteBadge(title: "\(chapters.flatMap(\.sousParties).count) notions", icon: "text.book.closed")
+                                }
                             }
-                        }.frame(maxWidth: .infinity, minHeight: 145, alignment: .topLeading).padding(16).modifier(SiteCard())
+                        }.frame(maxWidth: .infinity, minHeight: appearance.compactCards ? 104 : 120, alignment: .topLeading).padding(16).modifier(SiteCard())
                             .contentShape(RoundedRectangle(cornerRadius: 22))
                     }.buttonStyle(.plain).accessibilityIdentifier("level.\(level.id)")
                 }
@@ -303,6 +482,7 @@ struct SiteHomeView: View {
 
 struct SiteSearchView: View {
     @ObservedObject var catalog: Catalog
+    @EnvironmentObject private var appearance: AppearanceController
     let query: String
     private var results: [Chapter] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -355,13 +535,14 @@ struct ChapterCardContents: View {
 enum LegalPage: String, Identifiable { case mentions, privacy; var id: String { rawValue } }
 struct SettingsView: View {
     @EnvironmentObject private var appearance: AppearanceController
+    @Environment(\.colorScheme) private var scheme
     @State private var legalPage: LegalPage?
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    SheetHero(title: "À ta façon", subtitle: "Personnalise ton expérience sur cet appareil.", icon: "slider.horizontal.3")
-                    Text("Apparence").font(.title3.bold())
+                                        SheetHero(title: "À ta façon", subtitle: "Personnalise ton expérience sur cet appareil.", icon: "slider.horizontal.3")
+                    Text("Thème").font(.title3.bold())
                     VStack(spacing: 0) {
                         themeRow("Automatique", detail: "Suit l’appareil", icon: "circle.lefthalf.filled", value: "automatic")
                         Divider().padding(.leading, 54)
@@ -369,6 +550,36 @@ struct SettingsView: View {
                         Divider().padding(.leading, 54)
                         themeRow("Sombre", detail: "Plus doux le soir", icon: "moon", value: "dark")
                     }.padding(12).modifier(SiteCard())
+                    Text("Couleur de l’app").font(.title3.bold())
+                    VStack(alignment: .leading, spacing: 12) {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 10)], spacing: 12) {
+                            ForEach(AccentTheme.all) { theme in accentSwatch(theme) }
+                        }
+                        Text("La couleur s’applique aux boutons, aux titres et aux cartes de toute l’app.")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }.padding(14).modifier(SiteCard())
+                    Text("Fond des écrans").font(.title3.bold())
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 10)], spacing: 12) {
+                        ForEach(BackgroundTheme.all) { theme in backgroundCard(theme) }
+                    }.padding(14).modifier(SiteCard())
+                    Text("Icône de l’app").font(.title3.bold())
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(spacing: 18) {
+                            ForEach(IconOption.all) { option in iconCard(option) }
+                        }
+                        Text("L’icône est fixe : choisis seulement entre la classique et la saisonnière hivernale. iOS peut demander une confirmation.")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }.padding(14).modifier(SiteCard())
+                    Text("Affichage").font(.title3.bold())
+                    VStack(spacing: 0) {
+                        toggleRow("Formules décoratives", detail: "Petites formules flottantes sur l’accueil", icon: "sum", isOn: appearance.decorations) { appearance.toggleDecorations() }
+                        Divider().padding(.leading, 54)
+                        toggleRow("Cartes compactes", detail: "Plus de contenu à l’écran", icon: "square.grid.2x2", isOn: appearance.compactCards) { appearance.toggleCompact() }
+                    }.padding(12).modifier(SiteCard())
+                    Button(role: .destructive) { appearance.resetAppearance() } label: {
+                        Label("Réinitialiser l’apparence", systemImage: "arrow.counterclockwise")
+                            .font(.subheadline.bold()).frame(maxWidth: .infinity, alignment: .leading)
+                    }.padding(.horizontal, 4).padding(.top, 2)
                     Text("Le site").font(.title3.bold())
                     Link(destination: URL(string: "https://lequartheuremaths.fr/")!) {
                         settingsRow("Ouvrir le site", detail: "lequartheuremaths.fr", icon: "globe", external: true)
@@ -408,9 +619,79 @@ struct SettingsView: View {
             Image(systemName: external ? "arrow.up.right" : "chevron.right").font(.caption.bold()).foregroundStyle(SitePalette.indigo)
         }.padding(.vertical, 10).contentShape(Rectangle())
     }
+    private var isDarkNow: Bool { scheme == .dark }
+    private func accentSwatch(_ theme: AccentTheme) -> some View {
+        let selected = appearance.accentID == theme.id
+        return Button { appearance.selectAccent(theme.id) } label: {
+            VStack(spacing: 7) {
+                ZStack {
+                    Circle().fill(theme.color(dark: isDarkNow)).frame(width: 46, height: 46)
+                        .overlay(Circle().strokeBorder(SitePalette.indigo.opacity(selected ? 0.9 : 0.12), lineWidth: selected ? 3 : 1))
+                    if selected { Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(theme.color(dark: !isDarkNow)) }
+                }
+                Text(theme.name).font(.caption2.weight(selected ? .bold : .regular))
+                    .foregroundStyle(selected ? SitePalette.indigo : Color.secondary).lineLimit(1).minimumScaleFactor(0.75)
+            }.padding(.vertical, 4).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+            .accessibilityIdentifier("accent.\(theme.id)")
+            .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+    private func backgroundCard(_ theme: BackgroundTheme) -> some View {
+        let selected = appearance.backgroundID == theme.id
+        let colors = theme.colors(dark: isDarkNow)
+        return Button { appearance.selectBackground(theme.id) } label: {
+            VStack(spacing: 8) {
+                ZStack(alignment: .topTrailing) {
+                    Group {
+                        if theme.flat { Rectangle().fill(colors[0]) }
+                        else { LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing) }
+                    }
+                    .frame(maxWidth: .infinity).frame(height: 62).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(SitePalette.indigo.opacity(selected ? 0.9 : 0.12), lineWidth: selected ? 3 : 1))
+                    if selected { Image(systemName: "checkmark.circle.fill").font(.body).foregroundStyle(SitePalette.indigo).background(Circle().fill(.white)).padding(5) }
+                }
+                Text(theme.name).font(.caption2.weight(selected ? .bold : .regular))
+                    .foregroundStyle(selected ? SitePalette.indigo : Color.secondary)
+            }.contentShape(Rectangle())
+        }.buttonStyle(.plain)
+            .accessibilityIdentifier("background.\(theme.id)")
+            .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+    private func iconCard(_ option: IconOption) -> some View {
+        let selected = appearance.iconStyle == option.id
+        return Button { appearance.selectIcon(option.id) } label: {
+            VStack(spacing: 8) {
+                Image(option.id == IconOption.winter.id ? "IconeHiverPreview" : "IconeClassiquePreview")
+                    .resizable().scaledToFill().frame(width: 74, height: 74)
+                    .clipShape(RoundedRectangle(cornerRadius: 19, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 19, style: .continuous).stroke(SitePalette.indigo.opacity(selected ? 0.95 : 0.12), lineWidth: selected ? 3 : 1))
+                    .shadow(color: SitePalette.indigo.opacity(selected ? 0.28 : 0.10), radius: selected ? 9 : 5, y: 3)
+                Text(option.name).font(.caption2.weight(selected ? .bold : .regular))
+                    .foregroundStyle(selected ? SitePalette.indigo : Color.secondary)
+            }.contentShape(Rectangle())
+        }.buttonStyle(.plain)
+            .accessibilityIdentifier("icon.\(option.id)")
+            .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+    private func toggleRow(_ title: String, detail: String, icon: String, isOn: Bool, action: @escaping () -> Void) -> some View {
+        Button { action() } label: {
+            HStack(spacing: 12) {
+                Image(systemName: icon).foregroundStyle(SitePalette.indigo).frame(width: 38, height: 38).background(SitePalette.indigo.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.subheadline.bold()).foregroundStyle(.primary)
+                    Text(detail).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Image(systemName: isOn ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(isOn ? SitePalette.indigo : Color.secondary)
+            }.padding(.vertical, 9).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+            .accessibilityIdentifier(title == "Formules décoratives" ? "setting.decorations" : "setting.compact")
+            .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
 }
 
 struct LegalInfoView: View {
+    @EnvironmentObject private var appearance: AppearanceController
     let page: LegalPage
     @Environment(\.dismiss) private var dismiss
     var body: some View {
@@ -458,18 +739,21 @@ struct SheetHero: View {
             }
             Spacer(minLength: 0)
         }.frame(maxWidth: .infinity, alignment: .leading).padding(20)
-            .background(LinearGradient(colors: [Color(red: 39/255, green: 35/255, blue: 125/255), Color(red: 91/255, green: 62/255, blue: 190/255)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 24))
+            .background(SitePalette.heroGradient(), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
 }
 
 // Visual language shared by the native level, chapter and exercise screens.
 struct SiteBackground: View {
+    @EnvironmentObject private var appearance: AppearanceController
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        LinearGradient(colors: scheme == .dark
-            ? [Color(red: 18/255, green: 18/255, blue: 42/255), Color(red: 15/255, green: 26/255, blue: 51/255)]
-            : [Color(red: 237/255, green: 233/255, blue: 254/255), Color(red: 219/255, green: 234/255, blue: 254/255)],
-            startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea()
+        let theme = BackgroundTheme.theme(id: appearance.backgroundID)
+        let colors = theme.colors(dark: scheme == .dark)
+        Group {
+            if theme.flat { Rectangle().fill(colors[0]) }
+            else { LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing) }
+        }.ignoresSafeArea()
     }
 }
 struct SiteCard: ViewModifier {
@@ -517,6 +801,7 @@ struct LevelView: View {
     let level: Level
     let chapters: [Chapter]
     let exerciseFiles: [ExerciseFile]
+    @EnvironmentObject private var appearance: AppearanceController
     @State private var search = ""
     @State private var selectedSection: String? = nil
     private var sections: [String] {
@@ -580,22 +865,26 @@ struct LevelView: View {
         .navigationTitle(level.name).navigationBarTitleDisplayMode(.inline)
     }
     private var levelHero: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Label(level.id == "6e" || level.id == "5e" || level.id == "4e" || level.id == "3e" ? "COLLÈGE" : "LYCÉE", systemImage: "graduationcap.fill")
-                    .font(.caption.bold()).foregroundStyle(Color.white.opacity(0.85))
-                Spacer()
-                Image(systemName: level.symbol).font(.title2).foregroundStyle(.white.opacity(0.8))
-            }
-            Text("Maths en \(level.name)").font(.largeTitle.bold()).foregroundStyle(.white)
-            Text("Choisis un chapitre et avance à ton rythme.").font(.subheadline).foregroundStyle(Color.white.opacity(0.85))
-            HStack(spacing: 10) {
-                Label("\(chapters.count) chapitres", systemImage: "square.stack.3d.up")
-                Text("•")
+        let college = ["6e", "5e", "4e", "3e"].contains(level.id)
+        let heroTint = college ? Color(red: 109/255, green: 40/255, blue: 217/255) : Color(red: 217/255, green: 119/255, blue: 6/255)
+        return ZStack(alignment: .bottomTrailing) {
+            LinearGradient(colors: [heroTint, heroTint.opacity(0.72)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            Image(systemName: level.symbol).font(.system(size: 110, weight: .bold)).foregroundStyle(.white.opacity(0.15))
+                .padding(.trailing, 12).padding(.bottom, -12).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Label(college ? "COLLÈGE" : "LYCÉE", systemImage: "graduationcap.fill")
+                        .font(.caption.bold()).foregroundStyle(Color.white.opacity(0.9))
+                    Spacer()
+                    Text("\(chapters.count) chapitre\(chapters.count > 1 ? "s" : "")").font(.caption.bold())
+                        .padding(.horizontal, 11).padding(.vertical, 6).background(Color.white.opacity(0.2), in: Capsule()).foregroundStyle(.white)
+                }
+                Text("Maths en \(level.name)").font(.system(.largeTitle, design: .rounded).weight(.heavy)).foregroundStyle(.white)
+                Text("Choisis un chapitre et avance à ton rythme.").font(.subheadline).foregroundStyle(Color.white.opacity(0.92))
                 Label("\(chapters.flatMap(\.sousParties).count) notions", systemImage: "text.book.closed")
-            }.font(.caption.weight(.semibold)).foregroundStyle(.white).padding(.top, 3)
-        }.frame(maxWidth: .infinity, alignment: .leading).padding(22)
-            .background(LinearGradient(colors: [Color(red: 39/255, green: 35/255, blue: 125/255), Color(red: 91/255, green: 62/255, blue: 190/255)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 26))
+                    .font(.caption.weight(.semibold)).foregroundStyle(Color.white.opacity(0.9)).padding(.top, 2)
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(22)
+        }.clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
     }
     private var searchField: some View {
         HStack(spacing: 10) {
@@ -658,6 +947,7 @@ struct ChapterCard: View {
 
 struct ChapterView: View {
     @EnvironmentObject private var progress: LocalProgress
+    @EnvironmentObject private var appearance: AppearanceController
     let chapter: Chapter
     let exerciseFiles: [ExerciseFile]
     private var matchingFiles: [ExerciseFile] {
@@ -672,15 +962,15 @@ struct ChapterView: View {
                     HStack {
                         Text(levelName(chapter.niveau).uppercased()).font(.caption.bold()).tracking(1)
                         Spacer()
-                        if let code = parts.code { Text(code).font(.caption.bold()).padding(.horizontal, 11).padding(.vertical, 6).background(Color.white.opacity(0.16), in: Capsule()) }
+                        if let code = parts.code { Text(code).font(.caption.bold()).padding(.horizontal, 11).padding(.vertical, 6).background(Color.white.opacity(0.18), in: Capsule()) }
                     }.foregroundStyle(Color.white.opacity(0.9))
-                    Text(parts.title).font(.largeTitle.bold()).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
-                    Text(chapter.section).font(.subheadline).foregroundStyle(Color.white.opacity(0.8))
+                    Text(parts.title).font(.system(.largeTitle, design: .rounded).weight(.heavy)).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
+                    Text(chapter.section).font(.subheadline).foregroundStyle(Color.white.opacity(0.85))
                     Label("\(chapter.sousParties.count) notions à découvrir", systemImage: "text.book.closed")
                         .font(.caption.weight(.semibold)).foregroundStyle(.white)
-                        .padding(.horizontal, 12).padding(.vertical, 8).background(Color.white.opacity(0.13), in: Capsule())
+                        .padding(.horizontal, 12).padding(.vertical, 8).background(Color.white.opacity(0.16), in: Capsule())
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(22)
-                    .background(LinearGradient(colors: [Color(red: 39/255, green: 35/255, blue: 125/255), Color(red: 91/255, green: 62/255, blue: 190/255)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 26))
+                    .background(SitePalette.heroGradient(), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Les notions du chapitre").font(.title3.bold())
@@ -734,6 +1024,7 @@ struct ChapterView: View {
                 .accessibilityIdentifier("chapter.favorite")
             }
         }
+        .onAppear { progress.visit(chapterID: chapter.id) }
     }
 }
 
@@ -754,6 +1045,7 @@ func youtubeID(_ string: String) -> String? {
 }
 
 struct VideoPlayerView: View {
+    @EnvironmentObject private var appearance: AppearanceController
     let videoID: String
     var body: some View {
         ScrollView {
@@ -882,6 +1174,7 @@ func supportedExercise(_ e: Exercise) -> Bool {
 
 struct TopicExerciseView: View {
     @EnvironmentObject private var progress: LocalProgress
+    @EnvironmentObject private var appearance: AppearanceController
     let topic: String
     let files: [ExerciseFile]
     @State private var exercises: [ExerciseRecord] = []
@@ -897,7 +1190,7 @@ struct TopicExerciseView: View {
                     Text(topic).font(.title.bold()).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
                     Text("Comprendre, puis s’entraîner à son rythme.").font(.subheadline).foregroundStyle(Color.white.opacity(0.85))
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(22)
-                    .background(LinearGradient(colors: [Color(red: 39/255, green: 35/255, blue: 125/255), SitePalette.violet], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 26))
+                    .background(SitePalette.heroGradient(), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
                 if loading {
                     ProgressView("Chargement des exercices…").frame(maxWidth: .infinity).padding(24).modifier(SiteCard())
                 } else if let message {
@@ -1240,6 +1533,7 @@ struct CourseText: View {
     }
 }
 struct SimpleCourseView: View {
+    @EnvironmentObject private var appearance: AppearanceController
     let exercise: Exercise
     var body: some View {
         let blocks = courseBlocks(exercise.enonce)
@@ -1270,9 +1564,12 @@ struct LocalAttempt: Codable { var attempts: Int; var solved: Bool }
 @MainActor final class LocalProgress: ObservableObject {
     @Published private(set) var records: [String: LocalAttempt]
     @Published private(set) var favorites: Set<String>
+    @Published private(set) var lastChapterID: String?
     private let key = "local.progress.v1"
+    private let lastChapterKey = "local.lastChapter.v1"
     init() {
         favorites = Set(UserDefaults.standard.stringArray(forKey: "local.favorites.v1") ?? [])
+        lastChapterID = UserDefaults.standard.string(forKey: lastChapterKey)
         if let data = UserDefaults.standard.data(forKey: "local.progress.v1"),
            let value = try? JSONDecoder().decode([String: LocalAttempt].self, from: data) { records = value }
         else { records = [:] }
@@ -1287,12 +1584,18 @@ struct LocalAttempt: Codable { var attempts: Int; var solved: Bool }
         if favorites.contains(chapterID) { favorites.remove(chapterID) } else { favorites.insert(chapterID) }
         UserDefaults.standard.set(Array(favorites).sorted(), forKey: "local.favorites.v1")
     }
+    func visit(chapterID: String) {
+        guard lastChapterID != chapterID else { return }
+        lastChapterID = chapterID
+        UserDefaults.standard.set(chapterID, forKey: lastChapterKey)
+    }
     var solvedCount: Int { records.values.filter(\.solved).count }
     var attemptCount: Int { records.values.reduce(0) { $0 + $1.attempts } }
 }
 struct MySpaceView: View {
     @ObservedObject var catalog: Catalog
     @EnvironmentObject private var progress: LocalProgress
+    @EnvironmentObject private var appearance: AppearanceController
     @State private var confirm = false
     var body: some View {
         NavigationStack {
@@ -1363,7 +1666,7 @@ struct DesignPreviewView: View {
     let screen: String
     @StateObject private var catalog = Catalog()
     @StateObject private var progress = LocalProgress()
-    @StateObject private var appearance = AppearanceController()
+    @ObservedObject private var appearance = AppearanceController.shared
     var body: some View {
         NavigationStack {
             Group {
