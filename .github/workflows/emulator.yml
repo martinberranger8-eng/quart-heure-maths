@@ -1,6 +1,11 @@
 name: Navigation Android sur émulateur
 on:
   workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: Run de compilation Android dont l’APK sera testé
+        required: true
+        type: string
 permissions:
   contents: read
 jobs:
@@ -16,9 +21,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10.2'
-      - name: Compiler la version de test
-        working-directory: android
-        run: gradle --no-daemon assembleDebug
+      - name: Télécharger l’APK à tester
+        uses: actions/download-artifact@v4
+        with:
+          name: Android-0.1.8-debug
+          run-id: ${{ inputs.build_run_id }}
+          github-token: ${{ github.token }}
+          path: android/app/build/outputs/apk/debug
       - name: Installer Pillow
         run: python3 -m pip install pillow
       - name: Activer KVM
