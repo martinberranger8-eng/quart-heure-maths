@@ -37,18 +37,11 @@ assert(pp?[2].text == ") et [E", "préfixe 2 : \(pp?[2].text ?? "?")")
 assert(pp?[3].field?.answer == "F", "réponse 2 : \(pp?[3].field?.answer ?? "?")")
 assert(pp?[4].text == ")", "fin : \(pp?.last?.text ?? "?")")
 let pq = completionPieces("Le côté \\[IJ ; JK ; *IK]")
-let e1 = completionPieces("Le côté \\[IJ ; JK ; *IK]")
-let e2 = completionPieces("Le côté \\[IJ ; JK]")
-let e3 = completionPieces("Le côté \\[AB]")
-let e4 = completionPieces("[IJ ; JK]")
-let corpsPq = "Le côté \\[IJ ; JK ; *IK]"
-let protPq = protegerMath(corpsPq)
-let rxPq = try! NSRegularExpression(pattern: "\\[([^\\]]+)\\]")
-let nsPq = protPq as NSString
-let msPq = rxPq.matches(in: protPq, range: NSRange(location: 0, length: nsPq.length))
-let brutPq = msPq.first.map { nsPq.substring(with: NSRange(location: 0, length: $0.range.location)) } ?? "?"
-let rawPq = msPq.first.map { nsPq.substring(with: $0.range(at: 1)) } ?? "?"
-assert(false, "DIAG3 || e1: \(String(describing: e1?.map { $0.text })) || e2: \(String(describing: e2?.map { $0.text })) || e3: \(String(describing: e3?.map { $0.text })) || e4: \(String(describing: e4?.map { $0.text })) || prot: \(protPq.unicodeScalars.map { $0.value }) || nb: \(msPq.count) || brut: \(brutPq.unicodeScalars.map { $0.value }) || raw: \(rawPq)")
+let pq = completionPieces("Le côté \\\\[[IJ ; JK ; *IK]\\\\]")
+assert(pq?.count == 3, "pièces côté : \(String(describing: pq?.map { $0.text + "|" + String($0.field != nil) }))")
+assert(pq?[0].text == "Le côté \\[", "préfixe côté : \(pq?.first?.text ?? "?")")
+assert(pq?[1].field?.answer == "IK", "réponse côté : \(pq?[1].field?.answer ?? "?")")
+assert(pq?[2].text == "\\]", "fin côté : \(pq?.last?.text ?? "?")")
 // Moteur de variables du site : tirage, substitution et égalité d'expressions.
 let env1 = tirerVariables("a=2..2 ; b=3|5 ; c=a*10")
 assert(env1["a"] == 2 && env1["c"] == 20 && (env1["b"] == 3 || env1["b"] == 5))
