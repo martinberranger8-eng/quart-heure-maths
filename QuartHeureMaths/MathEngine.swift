@@ -275,12 +275,11 @@ func firstRegexMatch(_ pattern: String, in text: String) -> [String]? {
 }
 
 // Crochets littéraux : le stockage écrit \[ et \] pour ne pas être confondu avec le balisage.
+// Même effet que le site : chaque échappement devient un placeholder, le reste est intact.
 func protegerMath(_ s: String) -> String {
     guard s.contains("\\") else { return s }
-    var t = s.replacingOccurrences(of: "\\[([^\\[\\]\\n]*)\\]", with: "\u{E000}$1\u{E001}", options: .regularExpression)
-    t = t.replacingOccurrences(of: "\\[", with: "\u{E000}")
-    t = t.replacingOccurrences(of: "\\]", with: "\u{E001}")
-    return t
+    return s.replacingOccurrences(of: "\\[", with: "\u{E000}")
+        .replacingOccurrences(of: "\\]", with: "\u{E001}")
 }
 
 func deprotegerMath(_ s: String) -> String {
