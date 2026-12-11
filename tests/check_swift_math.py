@@ -37,14 +37,18 @@ assert(pp?[2].text == ") et [E", "préfixe 2 : \(pp?[2].text ?? "?")")
 assert(pp?[3].field?.answer == "F", "réponse 2 : \(pp?[3].field?.answer ?? "?")")
 assert(pp?[4].text == ")", "fin : \(pp?.last?.text ?? "?")")
 let pq = completionPieces("Le côté \\[IJ ; JK ; *IK]")
-let ciblePq = "Le côté \u{E000}[IJ ; JK ; *IK]"
-let r1 = try? NSRegularExpression(pattern: "\\[([^\\]]+)\\]")
-let r2 = try? NSRegularExpression(pattern: "\\[([^\\]\\[]+)\\]")
-let r3 = try? NSRegularExpression(pattern: "\\[([^\\x5d]+)\\]")
-let n1 = r1.flatMap { String($0.numberOfMatches(in: ciblePq, range: NSRange(location: 0, length: (ciblePq as NSString).length))) } ?? "invalide"
-let n2 = r2.flatMap { String($0.numberOfMatches(in: ciblePq, range: NSRange(location: 0, length: (ciblePq as NSString).length))) } ?? "invalide"
-let n3 = r3.flatMap { String($0.numberOfMatches(in: ciblePq, range: NSRange(location: 0, length: (ciblePq as NSString).length))) } ?? "invalide"
-assert(false, "DIAG2 || pq: \(String(describing: pq?.map { $0.text + "|" + String($0.field != nil) })) || r1: \(n1) || r2: \(n2) || r3: \(n3)")
+let e1 = completionPieces("Le côté \\[IJ ; JK ; *IK]")
+let e2 = completionPieces("Le côté \\[IJ ; JK]")
+let e3 = completionPieces("Le côté \\[AB]")
+let e4 = completionPieces("[IJ ; JK]")
+let corpsPq = "Le côté \\[IJ ; JK ; *IK]"
+let protPq = protegerMath(corpsPq)
+let rxPq = try! NSRegularExpression(pattern: "\\[([^\\]]+)\\]")
+let nsPq = protPq as NSString
+let msPq = rxPq.matches(in: protPq, range: NSRange(location: 0, length: nsPq.length))
+let brutPq = msPq.first.map { nsPq.substring(with: NSRange(location: 0, length: $0.range.location)) } ?? "?"
+let rawPq = msPq.first.map { nsPq.substring(with: $0.range(at: 1)) } ?? "?"
+assert(false, "DIAG3 || e1: \(String(describing: e1?.map { $0.text })) || e2: \(String(describing: e2?.map { $0.text })) || e3: \(String(describing: e3?.map { $0.text })) || e4: \(String(describing: e4?.map { $0.text })) || prot: \(protPq.unicodeScalars.map { $0.value }) || nb: \(msPq.count) || brut: \(brutPq.unicodeScalars.map { $0.value }) || raw: \(rawPq)")
 // Moteur de variables du site : tirage, substitution et égalité d'expressions.
 let env1 = tirerVariables("a=2..2 ; b=3|5 ; c=a*10")
 assert(env1["a"] == 2 && env1["c"] == 20 && (env1["b"] == 3 || env1["b"] == 5))
