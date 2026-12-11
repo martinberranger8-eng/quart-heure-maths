@@ -1177,7 +1177,10 @@ struct ChapterCard: View {
                     }
                 } else {
                     Label("\(chapter.sousParties.count) notions", systemImage: "text.book.closed").font(.caption.weight(.medium)).foregroundStyle(.secondary)
-                    if videoCount > 0 { Label("\(videoCount) vidéo\(videoCount > 1 ? "s" : "")", systemImage: "play.rectangle").font(.caption.weight(.medium)).foregroundStyle(.secondary) }
+                }
+                if videoCount > 0 {
+                    Text("•").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                    Label("\(videoCount) vidéo\(videoCount > 1 ? "s" : "")", systemImage: "play.rectangle").font(.caption.weight(.medium)).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 4)
                 Text(actionLabel).font(.subheadline.bold()).foregroundStyle(SitePalette.indigo)
@@ -1243,8 +1246,12 @@ struct ChapterView: View {
                                     .frame(width: 42, height: 42).background(tint, in: RoundedRectangle(cornerRadius: 13))
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(topic.label).font(.headline).foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true)
+                                    let videosNotion = topic.videos.compactMap { youtubeID($0) }
                                     if let counts = notionStats[topic.label], counts.available > 0 {
                                         HStack(spacing: 6) {
+                                            if !videosNotion.isEmpty {
+                                                Label(videosNotion.count == 1 ? "1 vidéo" : "\(videosNotion.count) vidéos", systemImage: "play.rectangle.fill").font(.caption).foregroundStyle(Color(red: 0.85, green: 0.22, blue: 0.27))
+                                            }
                                             Text("✎ \(counts.available) exercice\(counts.available > 1 ? "s" : "")").font(.caption).foregroundStyle(.secondary)
                                             if counts.finished {
                                                 Label("Notion terminée", systemImage: "checkmark.circle.fill").font(.caption.bold()).foregroundStyle(.green)
@@ -1252,6 +1259,8 @@ struct ChapterView: View {
                                                 Text("✓ \(counts.solved) réussi\(counts.solved > 1 ? "s" : "")").font(.caption).foregroundStyle(.secondary)
                                             }
                                         }
+                                    } else if !videosNotion.isEmpty {
+                                        Label(videosNotion.count == 1 ? "1 vidéo à regarder" : "\(videosNotion.count) vidéos à regarder", systemImage: "play.rectangle.fill").font(.caption).foregroundStyle(Color(red: 0.85, green: 0.22, blue: 0.27))
                                     } else {
                                         Text("Explorer cette notion").font(.caption).foregroundStyle(.secondary)
                                     }
@@ -1307,18 +1316,13 @@ struct ChapterView: View {
 
 // Accept only standard YouTube hosts and IDs, never arbitrary HTML.
 func youtubeID(_ string: String) -> String? {
-    let normalized = string.hasPrefix("www.youtube.com/") ? "https://" + string : string
-    guard let components = URLComponents(string: normalized),
-          let host = components.host?.lowercased() else { return nil }
-    let id: String?
-    if host == "youtu.be" { id = components.path.split(separator: "/").first.map(String.init) }
-    else if ["youtube.com", "www.youtube.com", "m.youtube.com"].contains(host) {
-        if components.path == "/watch" { id = components.queryItems?.first(where: { $0.name == "v" })?.value }
-        else if components.path.hasPrefix("/embed/") || components.path.hasPrefix("/shorts/") { id = components.path.split(separator: "/").dropFirst().first.map(String.init) }
-        else { id = nil }
-    } else { id = nil }
-    guard let id, id.count == 11, id.range(of: "^[A-Za-z0-9_-]{11}$", options: .regularExpression) != nil else { return nil }
-    return id
+    // Comme le site : retrouve l'identifiant dans presque n'importe quel lien vidéo,
+    // même mal formé (youtu.be, watch?v=, /embed/, /v/, sans protocole…).
+    let ns = string as NSString
+    guard let regex = try? NSRegularExpression(pattern: "(?:youtu\\.be/|[?&]v=|/embed/|/v/)([A-Za-z0-9_-]{11})"),
+          let match = regex.firstMatch(in: string, range: NSRange(location: 0, length: ns.length)),
+          match.range(at: 1).location != NSNotFound else { return nil }
+    return ns.substring(with: match.range(at: 1))
 }
 
 struct VideoPlayerView: View {
@@ -1509,10 +1513,31 @@ struct TopicExerciseView: View {
                     Text("Comprendre, puis s’entraîner à son rythme.").font(.subheadline).foregroundStyle(Color.white.opacity(0.85))
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(22)
                     .background(SitePalette.heroGradient(), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                if !videos.isEmpty {
+                    HStack { Text("Les vidéos").font(.title3.bold()); Spacer(); SiteBadge(title: "\(videos.count) vidéo\(videos.count > 1 ? "s" : "")", icon: "play.rectangle") }
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(Array(videos.enumerated()), id: \.offset) { index, videoID in
+                            NavigationLink { VideoPlayerView(videoID: videoID) } label: {
+                                HStack {
+                                    Image(systemName: "play.rectangle.fill").foregroundStyle(Color(red: 0.85, green: 0.22, blue: 0.27))
+                                    Text(videos.count == 1 ? "Regarder la vidéo" : "Regarder la vidéo \(index + 1)").font(.subheadline.weight(.semibold))
+                                    Spacer()
+                                    Image(systemName: "arrow.up.right").font(.caption)
+                                }.foregroundStyle(SitePalette.indigo).padding(.vertical, 3)
+                            }.buttonStyle(.plain)
+                        }
+                    }.padding(17).modifier(SiteCard())
+                }
                 if loading {
                     ProgressView("Chargement des exercices…").frame(maxWidth: .infinity).padding(24).modifier(SiteCard())
                 } else if let message {
                     Label(message, systemImage: "info.circle").font(.subheadline).frame(maxWidth: .infinity, alignment: .leading).padding(18).modifier(SiteCard())
+                } else if files.isEmpty {
+                    // Comme sur le site : sans fichier d'exercices, la notion montre ses vidéos
+                    // ou annonce que la vidéo arrive bientôt.
+                    if videos.isEmpty {
+                        Label("La vidéo de cette notion arrive bientôt.", systemImage: "hourglass").font(.subheadline).frame(maxWidth: .infinity, alignment: .leading).padding(18).modifier(SiteCard())
+                    }
                 } else {
                     if !courses.isEmpty {
                         HStack { Text("Comprendre").font(.title3.bold()); Spacer(); SiteBadge(title: "\(courses.count) étape\(courses.count > 1 ? "s" : "")", icon: "book") }
@@ -1531,25 +1556,9 @@ struct TopicExerciseView: View {
                             }.buttonStyle(.plain)
                         }
                     }
-                    if !videos.isEmpty {
-                        HStack { Text("Les vidéos").font(.title3.bold()); Spacer(); SiteBadge(title: "\(videos.count) vidéo\(videos.count > 1 ? "s" : "")", icon: "play.rectangle") }
-                        VStack(alignment: .leading, spacing: 8) {
-                            ForEach(Array(videos.enumerated()), id: \.offset) { index, videoID in
-                                NavigationLink { VideoPlayerView(videoID: videoID) } label: {
-                                    HStack {
-                                        Image(systemName: "play.rectangle.fill").foregroundStyle(Color(red: 0.85, green: 0.22, blue: 0.27))
-                                        Text(videos.count == 1 ? "Regarder la vidéo" : "Regarder la vidéo \(index + 1)").font(.subheadline.weight(.semibold))
-                                        Spacer()
-                                        Image(systemName: "arrow.up.right").font(.caption)
-                                    }.foregroundStyle(SitePalette.indigo).padding(.vertical, 3)
-                                }.buttonStyle(.plain)
-                            }
-                        }.padding(17).modifier(SiteCard())
-                    }
                     HStack { Text("S’entraîner").font(.title3.bold()); Spacer(); SiteBadge(title: "\(exercises.count) exercice\(exercises.count > 1 ? "s" : "")", icon: "pencil") }
-                    if exercises.isEmpty {
-                        Text("Aucun exercice compatible dans cette notion pour le moment.").font(.subheadline).foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading).padding(18).modifier(SiteCard())
+                    if exercises.isEmpty && courses.isEmpty && consultables.isEmpty && videos.isEmpty {
+                        Label("La vidéo de cette notion arrive bientôt.", systemImage: "hourglass").font(.subheadline).frame(maxWidth: .infinity, alignment: .leading).padding(18).modifier(SiteCard())
                     }
                     ForEach(Array(exercises.enumerated()), id: \.offset) { index, exercise in
                         let state = progress.records[exercise.source + "|" + exercise.identity]
@@ -1594,7 +1603,8 @@ struct TopicExerciseView: View {
     }
     private func load() async {
         defer { loading = false }
-        guard !files.isEmpty else { message = "Aucun fichier d’exercices associé à ce chapitre."; return }
+        // Sans fichier d'exercices, la notion montre quand même ses vidéos (comme le site).
+        guard !files.isEmpty else { return }
         do {
             var found: [ExerciseRecord] = []
             for file in files {
