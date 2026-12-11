@@ -1392,7 +1392,8 @@ func completionPieces(_ body: String) -> [CompletionPiece]? {
     guard !body.contains("|") else { return nil }
     // Crochets littéraux \[..\] neutralisés comme sur le site avant de repérer les cas [..].
     let protégé = protegerMath(body)
-    let regex = try! NSRegularExpression(pattern: "\\[([^\\[\\]]+)\\]")
+    // Comme le site : un cas va du [ au ] suivant, sans autre crochet dans le contenu.
+    let regex = try! NSRegularExpression(pattern: "\\[([^\\]]+)\\]")
     let whole = protégé as NSString
     let matches = regex.matches(in: protégé, range: NSRange(location: 0, length: whole.length))
     guard !matches.isEmpty else { return nil }
