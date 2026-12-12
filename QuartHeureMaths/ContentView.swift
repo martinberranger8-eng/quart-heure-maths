@@ -1,6 +1,38 @@
 import SwiftUI
 import WebKit
 import UIKit
+import UserNotifications
+
+// 🔔 Rappel quotidien : une notification douce, programmée localement sur l'appareil.
+enum RappelsQuotidiens {
+    private static let cleActif = "notifications.daily"
+    private static let cleHeure = "notifications.daily.hour"
+    private static let identifiant = "qhm.rappel.quotidien"
+    static var actif: Bool { UserDefaults.standard.bool(forKey: cleActif) }
+    static var heure: Int {
+        let h = UserDefaults.standard.integer(forKey: cleHeure)
+        return (16...20).contains(h) ? h : 18
+    }
+    static func planifier(heure: Int) {
+        let centre = UNUserNotificationCenter.current()
+        centre.removePendingNotificationRequests(withIdentifiers: [identifiant])
+        let contenu = UNMutableNotificationContent()
+        contenu.title = "Quart d’Heure Maths 🎓"
+        contenu.body = "C’est l’heure de ton quart d’heure de maths — 5 minutes suffisent !"
+        contenu.sound = .default
+        var composants = DateComponents()
+        composants.hour = heure
+        composants.minute = 0
+        let declencheur = UNCalendarNotificationTrigger(dateMatching: composants, repeats: true)
+        centre.add(UNNotificationRequest(identifier: identifiant, content: contenu, trigger: declencheur))
+        UserDefaults.standard.set(true, forKey: cleActif)
+        UserDefaults.standard.set(heure, forKey: cleHeure)
+    }
+    static func annuler() {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [identifiant])
+        UserDefaults.standard.set(false, forKey: cleActif)
+    }
+}
 
 // Catalog comes from the same publicly published data as the website.
 struct SiteData: Decodable { let videos: Videos; let exercices: [ExerciseFile] }
@@ -995,13 +1027,22 @@ struct SurpriseCible: Identifiable {
     let files: [ExerciseFile]
 }
 
+// 🎯 Le défi du jour : la même notion pour tout le monde, choisie par la date.
+struct DefiDuJour: Identifiable {
+    let id = UUID()
+    let label: String
+    let files: [ExerciseFile]
+}
+
 struct SiteHomeView: View {
     @ObservedObject var catalog: Catalog
     @EnvironmentObject private var appearance: AppearanceController
     @EnvironmentObject private var progress: LocalProgress
     @Environment(\.colorScheme) private var scheme
     @Environment(\.scenePhase) private var scenePhase
+    @State private var defi: DefiDuJour? = nil
     private var isDark: Bool { scheme == .dark }
+    private var defiFait: Bool { progress.defis.contains(LocalProgress.cleJour(Date())) }
     // Salutation selon l'heure, comme un bonjour à l'arrivée.
     private var salutation: String {
         let heure = Calendar.current.component(.hour, from: Date())
@@ -1022,12 +1063,23 @@ struct SiteHomeView: View {
                 hero
                 if let annonce = catalog.annonce, progress.annonceVueID != annonce.id { bandeauAnnonce(annonce) }
                 if let chapter = resumeChapter { resumeCard(chapter) }
+                carteDefi
                 levelGroup("Collège", subtitle: "Construis des bases solides", levels: Array(Level.all.prefix(4)), tint: SitePalette.violet)
                 levelGroup("Lycée", subtitle: "Continue à progresser", levels: Array(Level.all.dropFirst(4)), tint: SitePalette.orange)
                 Label("Les vidéos nécessitent une connexion Internet ; tes progrès restent sur cet appareil.", systemImage: "info.circle")
                     .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
             }.frame(maxWidth: 950).padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 32)
         }.background(SiteBackground())
+        .sheet(item: $defi) { cible in
+            NavigationStack {
+                TopicExerciseView(topic: cible.label, files: cible.files, videos: [], limite: 5, onTermine: { progress.marquerDefi(LocalProgress.cleJour(Date())) })
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Fermer") { defi = nil }
+                        }
+                    }
+            }
+        }
         .onChange(of: scenePhase) { phase in
             // À chaque retour dans l'application : le contenu suit le site en continu.
             if phase == .active { Task { await catalog.reloadRemote() } }
@@ -1097,6 +1149,39 @@ struct SiteHomeView: View {
                     .padding(.horizontal, 12).padding(.vertical, 8).modifier(GlassHero())
             }.padding(.vertical, 30).padding(.horizontal, 26)
         }.clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+    }
+    // 🎯 Carte « Défi du jour » : une notion mystère, la même pour tous, choisie par la date.
+    private var carteDefi: some View {
+        Button { tirerDefi() } label: {
+            HStack(spacing: 14) {
+                Text(defiFait ? "🏆" : "🎯").font(.system(size: 28))
+                    .frame(width: 50, height: 50).background(SitePalette.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(defiFait ? "Défi réussi !" : "Défi du jour").font(.headline).foregroundStyle(.primary)
+                    Text(defiFait ? "La notion du jour est terminée — à demain !" : "Une notion mystère de 5 exercices t’attend").font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 2)
+                Image(systemName: defiFait ? "checkmark.seal.fill" : "target").font(.headline).foregroundStyle(SitePalette.orange)
+            }.padding(16).modifier(SiteCard())
+        }.buttonStyle(.plain)
+        .accessibilityIdentifier("home.defi")
+    }
+    // Le tirage est déterministe : la graine est la date, donc tout le monde a le même défi.
+    private func tirerDefi() {
+        var candidats: [(label: String, files: [ExerciseFile])] = []
+        for chapter in catalog.chapters where !estRemediation(chapter.chapitre) {
+            let fichiers = catalog.exerciseFiles.filter { $0.niveau == chapter.niveau && canonicalChapter($0.chapitre) == canonicalChapter(chapter.chapitre) }
+            guard !fichiers.isEmpty else { continue }
+            for topic in chapter.sousParties where !estNotionAuto(topic.label) {
+                guard fichiers.contains(where: { $0.sousParties.contains { $0.label == topic.label } }) else { continue }
+                candidats.append((topic.label, fichiers))
+            }
+        }
+        guard !candidats.isEmpty else { return }
+        var graine: UInt64 = 0
+        for octet in LocalProgress.cleJour(Date()).utf8 { graine = graine &* 6364136223846793005 &+ UInt64(octet) }
+        let choix = candidats[Int(graine % UInt64(candidats.count))]
+        defi = DefiDuJour(label: choix.label, files: choix.files)
     }
     private func resumeCard(_ chapter: Chapter) -> some View {
         NavigationLink { ChapterView(chapter: chapter, exerciseFiles: catalog.exerciseFiles) } label: {
@@ -1212,6 +1297,9 @@ struct SettingsView: View {
     @EnvironmentObject private var appearance: AppearanceController
     @Environment(\.colorScheme) private var scheme
     @State private var legalPage: LegalPage?
+    @State private var rappelActif = false
+    @State private var rappelHeure = 18
+    @State private var rappelRefuse = false
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -1284,6 +1372,22 @@ struct SettingsView: View {
                         Label("Réinitialiser l’apparence", systemImage: "arrow.counterclockwise")
                             .font(.subheadline.bold()).frame(maxWidth: .infinity, alignment: .leading)
                     }.padding(.horizontal, 4).padding(.top, 2)
+                    Text("Rappels").font(.title3.bold())
+                    VStack(spacing: 0) {
+                        Button { basculerRappel() } label: {
+                            settingsRow("Rappel quotidien", detail: rappelActif ? "Tous les jours à \(rappelHeure) h" : "Désactivé", icon: rappelActif ? "bell.fill" : "bell", external: false)
+                        }.buttonStyle(.plain).accessibilityIdentifier("notifications.daily")
+                        if rappelActif {
+                            Divider().padding(.leading, 54)
+                            Button { changerHeureRappel() } label: {
+                                settingsRow("Changer l’heure", detail: "De 16 h à 20 h, à l’heure choisie", icon: "clock", external: false)
+                            }.buttonStyle(.plain)
+                        }
+                    }.padding(12).modifier(SiteCard())
+                    if rappelRefuse {
+                        Label("Autorisation refusée : active les notifications de l’app dans Réglages iOS.", systemImage: "exclamationmark.triangle")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                     Text("Le site").font(.title3.bold())
                     Link(destination: URL(string: "https://lequartheuremaths.fr/")!) {
                         settingsRow("Ouvrir le site", detail: "lequartheuremaths.fr", icon: "globe", external: true)
@@ -1307,6 +1411,7 @@ struct SettingsView: View {
                 }.frame(maxWidth: 700).padding(16).padding(.bottom, 22)
             }.background(SiteBackground())
             .navigationTitle("Réglages").navigationBarTitleDisplayMode(.inline)
+        .onAppear { rappelActif = RappelsQuotidiens.actif; rappelHeure = RappelsQuotidiens.heure }
             .sheet(item: $legalPage) { page in LegalInfoView(page: page).preferredColorScheme(appearance.scheme) }
         }.tint(SitePalette.indigo)
     }
@@ -1389,6 +1494,27 @@ struct SettingsView: View {
         }.padding(.vertical, 10).contentShape(Rectangle())
     }
     private var isDarkNow: Bool { scheme == .dark }
+    private func basculerRappel() {
+        if rappelActif {
+            RappelsQuotidiens.annuler()
+            rappelActif = false
+        } else {
+            Task { @MainActor in
+                let accord = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
+                if accord {
+                    RappelsQuotidiens.planifier(heure: rappelHeure)
+                    rappelActif = true
+                    rappelRefuse = false
+                } else {
+                    rappelRefuse = true
+                }
+            }
+        }
+    }
+    private func changerHeureRappel() {
+        rappelHeure = rappelHeure >= 20 ? 16 : rappelHeure + 1
+        if rappelActif { RappelsQuotidiens.planifier(heure: rappelHeure) }
+    }
     private func accentSwatch(_ theme: AccentTheme) -> some View {
         let selected = appearance.accentID == theme.id
         return Button { appearance.selectAccent(theme.id) } label: {
@@ -2597,6 +2723,9 @@ struct TopicExerciseView: View {
     var niveauID: String = ""
     var estEntree: Bool = false
     var tousLesFichiers: [ExerciseFile] = []
+    // Défi du jour : borne le nombre d'exercices et signale la réussite.
+    var limite: Int? = nil
+    var onTermine: (() -> Void)? = nil
     @State private var exercises: [ExerciseRecord] = []
     @State private var courses: [ExerciseRecord] = []
     // « Mes automatismes » : exercices groupés par palier et par titre d'automatisme.
@@ -2784,6 +2913,7 @@ struct TopicExerciseView: View {
         guard !jouables.isEmpty, jouables.allSatisfy({ progress.records[$0.source + "|" + $0.identity]?.solved == true }) else { return }
         guard !confettisJoue else { return }
         confettisJoue = true
+        onTermine?()
         confettis = true
         Task { try? await Task.sleep(nanoseconds: 2_600_000_000); confettis = false }
     }
@@ -2811,6 +2941,7 @@ struct TopicExerciseView: View {
             }
             exercises = found.filter { !supportedCourse($0.exercise) }
             courses = found.filter { supportedCourse($0.exercise) }
+            if let limite = limite { exercises = Array(exercises.prefix(limite)) }
             if estEntree {
                 // Comme le site : groupes par (palier, titre d'automatisme), hors cours et renforcement.
                 var index: [String: Int] = [:]
@@ -3512,6 +3643,7 @@ struct LocalAttempt: Codable { var attempts: Int; var solved: Bool }
         annonceVueID = UserDefaults.standard.string(forKey: "local.annonce.vu")
         streakJours = UserDefaults.standard.integer(forKey: "local.streak.n")
         daily = UserDefaults.standard.object(forKey: "local.daily.v1") as? [String: Int] ?? [:]
+        defis = UserDefaults.standard.stringArray(forKey: "local.challenges.v1") ?? []
         lastChapterID = UserDefaults.standard.string(forKey: lastChapterKey)
         if let data = UserDefaults.standard.data(forKey: "local.progress.v1"),
            let value = try? JSONDecoder().decode([String: LocalAttempt].self, from: data) { records = value }
@@ -3529,6 +3661,7 @@ struct LocalAttempt: Codable { var attempts: Int; var solved: Bool }
     @Published private(set) var annonceVueID: String?
     @Published private(set) var streakJours: Int
     @Published private(set) var daily: [String: Int]
+    @Published private(set) var defis: [String]
     func record(key: String, correct: Bool) {
         var item = records[key] ?? LocalAttempt(attempts: 0, solved: false)
         item.attempts += 1; item.solved = item.solved || correct; records[key] = item
@@ -3567,8 +3700,16 @@ struct LocalAttempt: Codable { var attempts: Int; var solved: Bool }
         UserDefaults.standard.removeObject(forKey: "local.streak.n")
         UserDefaults.standard.removeObject(forKey: "local.streak.last")
         UserDefaults.standard.removeObject(forKey: "local.daily.v1")
+        UserDefaults.standard.removeObject(forKey: "local.challenges.v1")
         streakJours = 0
         daily = [:]
+        defis = []
+    }
+    // 🎯 Un défi réussi est daté : un par jour au plus.
+    func marquerDefi(_ date: String) {
+        guard !defis.contains(date) else { return }
+        defis.append(date)
+        UserDefaults.standard.set(defis, forKey: "local.challenges.v1")
     }
     func toggleFavorite(_ chapterID: String) {
         if favorites.contains(chapterID) { favorites.remove(chapterID) } else { favorites.insert(chapterID) }
@@ -3631,6 +3772,7 @@ struct MySpaceView: View {
                         progressTile(value: "\(progress.videosVues.count)", title: "Vidéos vues", icon: "play.rectangle.fill")
                         progressTile(value: "\(progress.attemptCount)", title: "Tentatives", icon: "pencil")
                         progressTile(value: "\(progress.streakJours)", title: progress.streakJours > 1 ? "Jours d’affilée 🔥" : "Jour d’affilée 🔥", icon: "flame.fill")
+                        progressTile(value: "\(progress.defis.count)", title: "Défis réussis 🎯", icon: "target")
                     }
                     Text("Cette semaine").font(.title3.bold())
                     HStack(spacing: 0) {
