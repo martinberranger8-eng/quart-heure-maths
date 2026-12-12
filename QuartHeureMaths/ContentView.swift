@@ -45,6 +45,33 @@ struct ExerciseFile: Decodable {
     let nb: Int
 }
 struct ExerciseTopic: Decodable { let label: String }
+// ⚙️ Configuration ajustable à distance (API phase 1) : le défi du jour peut être
+// remplacé ou enrichi sans nouvelle version de l'app (repli : banque intégrée).
+struct DefiDistance: Decodable, Equatable {
+    let enonce: String
+    let reponse: String
+    var indice: String = ""
+    var explication: String = ""
+    enum CodingKeys: String, CodingKey { case enonce, reponse, indice, explication }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        enonce = try c.decode(String.self, forKey: .enonce)
+        reponse = try c.decode(String.self, forKey: .reponse)
+        indice = try c.decodeIfPresent(String.self, forKey: .indice) ?? ""
+        explication = try c.decodeIfPresent(String.self, forKey: .explication) ?? ""
+    }
+}
+struct SiteConfig: Decodable, Equatable {
+    var version: Int = 1
+    var defis: [String: [DefiDistance]] = [:]
+    enum CodingKeys: String, CodingKey { case version, defis }
+    init() {}
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 1
+        defis = try c.decodeIfPresent([String: [DefiDistance]].self, forKey: .defis) ?? [:]
+    }
+}
 struct ExerciseDocument: Decodable { let exercices: [Exercise] }
 struct ExerciseRecord { let exercise: Exercise; let source: String; let identity: String; let alternatives: [Exercise] }
 // Un automatisme : exercices d'un même titre dans un palier donné.
@@ -324,6 +351,7 @@ struct RemoteManifest: Decodable {
     func siteData() -> Data? { data(forResource: "site", subdirectory: nil) }
     func exerciseData(_ fichier: String) -> Data? { data(forResource: fichier, subdirectory: "exercices") }
     func variantData(_ fichier: String) -> Data? { data(forResource: fichier, subdirectory: "variants") }
+    @Published var config = SiteConfig()
     private var documentsDecodes: [String: ExerciseDocument] = [:]
     // Décode et garde en mémoire un fichier d'exercices (les fichiers « Mes automatismes » font
     // plusieurs Mo et sont relus pour chaque notion, la recherche et les séries).
@@ -340,6 +368,11 @@ struct RemoteManifest: Decodable {
            let valeur = try? JSONDecoder().decode([DocumentEntry].self, from: data) { documents = valeur }
         if let data = try? Data(contentsOf: cacheRoot.appendingPathComponent("annonce.json")),
            let valeur = try? JSONDecoder().decode(SiteAnnonce.self, from: data) { annonce = valeur }
+        if let data = try? Data(contentsOf: cacheRoot.appendingPathComponent("config.json")),
+           let valeur = try? JSONDecoder().decode(SiteConfig.self, from: data) {
+            config = valeur
+            BanqueDefis.surcharge = valeur.defis
+        }
     }
 
     // Relit l'annonce et les documents du site (fichiers légers, sans manifest) :
@@ -360,6 +393,14 @@ struct RemoteManifest: Decodable {
            let valeur = try? JSONDecoder().decode([DocumentEntry].self, from: data), valeur != documents {
             try? data.write(to: cacheRoot.appendingPathComponent("documents.json"))
             documents = valeur
+            change = true
+        }
+        // ⚙️ Configuration ajustable (phase 1) : défis du jour remplaçables à distance.
+        if let data = try? await download("config.json"),
+           let valeur = try? JSONDecoder().decode(SiteConfig.self, from: data), valeur != config {
+            try? data.write(to: cacheRoot.appendingPathComponent("config.json"))
+            config = valeur
+            BanqueDefis.surcharge = valeur.defis
             change = true
         }
         return change
@@ -1105,7 +1146,14 @@ struct DefiProbleme {
 }
 
 struct BanqueDefis {
+    // Défis ajustés à distance (config.json de l'API phase 1) : prioritaires sur la banque intégrée.
+    static var surcharge: [String: [DefiDistance]] = [:]
     static func probleme(niveau: String, graine: UInt64) -> (enonce: String, reponse: String, indice: String, explication: String)? {
+        if let listeDistance = surcharge[niveau], !listeDistance.isEmpty {
+            var gr = Generateur(graine)
+            let choisi = listeDistance[gr.entier(0, listeDistance.count - 1)]
+            return (choisi.enonce, choisi.reponse, choisi.indice, choisi.explication)
+        }
         guard let liste = parNiveau[niveau], !liste.isEmpty else { return nil }
         var gr = Generateur(graine)
         var gv = Generateur(graine &+ 0x5DEECE66D)
@@ -4731,7 +4779,7 @@ struct MySpaceView: View {
                 }.frame(maxWidth: 700).padding(16).padding(.bottom, 24)
             }.background(SiteBackground())
             .navigationTitle("Mon espace").navigationBarTitleDisplayMode(.inline)
-            .onAppear { chargerARevoir(); chargerDomaines() }
+            .task(id: "\(catalog.exerciseFiles.count)|\(progress.records.count)") { await chargerTout() }
             .confirmationDialog("Effacer toute la progression sur cet appareil ?", isPresented: $confirm, titleVisibility: .visible) {
                 Button("Effacer", role: .destructive) { progress.reset() }
             }
@@ -4741,16 +4789,51 @@ struct MySpaceView: View {
     @State private var aRevoir: [ExerciseRecord] = []
     @State private var domainesStats: [(section: String, solved: Int, available: Int)] = []
     @State private var videosVuesListees: [(id: String, titre: String, sousTitre: String)] = []
-    private func chargerARevoir() {
+    // 🚀 Le gros du travail (décodage des fichiers d'exercices, empreintes stables) tourne
+    // hors de l'écran principal et une seule fois : plus de freeze en arrivant sur l'onglet.
+    @State private var docsFichiers: [String: ExerciseDocument] = [:]
+    @State private var cartesFichiers: [String: [CarteExercise]] = [:]
+    private struct CarteExercise {
+        let identite: String
+        let index: Int
+        let sousPartie: String
+        let hors: Bool
+    }
+    @MainActor private func chargerTout() async {
+        let fichiers = catalog.exerciseFiles
+        let records = progress.records
+        var docs = docsFichiers
+        var cartes = cartesFichiers
+        let manquants = fichiers.filter { docs[$0.fichier] == nil }
+        if !manquants.isEmpty {
+            let donnees: [(String, Data?)] = manquants.map { ($0.fichier, CatalogStore.shared.exerciseData($0.fichier)) }
+            let (docsCalcules, cartesCalculees) = await Task.detached(priority: .userInitiated) {
+                var d: [String: ExerciseDocument] = [:]
+                var c: [String: [CarteExercise]] = [:]
+                for (fichier, donnee) in donnees {
+                    guard let donnee, let doc = try? JSONDecoder().decode(ExerciseDocument.self, from: donnee) else { continue }
+                    let keyCounts = Dictionary(doc.exercices.map { (exerciseKey($0), 1) }, uniquingKeysWith: +)
+                    c[fichier] = doc.exercices.enumerated().map { (index, ex) in
+                        let key = exerciseKey(ex)
+                        return CarteExercise(identite: keyCounts[key, default: 0] > 1 ? "\(key)-\(index)" : key,
+                                             index: index, sousPartie: ex.sousPartie, hors: horsCompte(ex))
+                    }
+                    d[fichier] = doc
+                }
+                return (d, c)
+            }.value
+            for (fichier, doc) in docsCalcules { docs[fichier] = doc }
+            for (fichier, carte) in cartesCalculees { cartes[fichier] = carte }
+            docsFichiers = docs
+            cartesFichiers = cartes
+        }
+        // Exercices déjà tentés sans succès (léger : les cartes sont prêtes).
         var resultats: [ExerciseRecord] = []
-        for file in catalog.exerciseFiles {
-            guard let doc = CatalogStore.shared.decodedExercise(file.fichier) else { continue }
-            let keyCounts = Dictionary(doc.exercices.map { (exerciseKey($0), 1) }, uniquingKeysWith: +)
-            for (index, ex) in doc.exercices.enumerated() {
-                let key = exerciseKey(ex)
-                let identity = keyCounts[key, default: 0] > 1 ? "\(key)-\(index)" : key
-                if let etat = progress.records[file.fichier + "|" + identity], etat.attempts > 0, !etat.solved {
-                    resultats.append(ExerciseRecord(exercise: ex, source: file.fichier, identity: identity, alternatives: []))
+        for file in fichiers {
+            guard let carte = cartes[file.fichier], let doc = docs[file.fichier] else { continue }
+            for entree in carte {
+                if let etat = records[file.fichier + "|" + entree.identite], etat.attempts > 0, !etat.solved {
+                    resultats.append(ExerciseRecord(exercise: doc.exercices[entree.index], source: file.fichier, identity: entree.identite, alternatives: []))
                 }
             }
         }
@@ -4766,25 +4849,30 @@ struct MySpaceView: View {
         videosVuesListees = progress.videosVues.prefix(12).map { id in
             (id, titres[id]?.0 ?? "Vidéo", titres[id]?.1 ?? "Regarder à nouveau")
         }
-    }
-    private func fichier(_ source: String) -> ExerciseFile? {
-        catalog.exerciseFiles.first { $0.fichier == source }
-    }
-    // Réussites et exercices disponibles, agrégés par domaine du site.
-    private func chargerDomaines() {
+        // Réussites et exercices disponibles, agrégés par domaine du site.
         var parSection: [String: (solved: Int, available: Int)] = [:]
         for chapter in catalog.chapters {
-            let files = catalog.exerciseFiles.filter { $0.niveau == chapter.niveau && canonicalChapter($0.chapitre) == canonicalChapter(chapter.chapitre) }
+            let files = fichiers.filter { $0.niveau == chapter.niveau && canonicalChapter($0.chapitre) == canonicalChapter(chapter.chapitre) }
             for topic in chapter.sousParties {
-                let counts = notionCounts(topic: topic.label, files: files, progress: progress)
-                parSection[chapter.section, default: (0, 0)].solved += counts.solved
-                parSection[chapter.section, default: (0, 0)].available += counts.available
+                for file in files {
+                    guard let carte = cartes[file.fichier] else { continue }
+                    for entree in carte {
+                        guard !entree.hors, canonicalChapter(entree.sousPartie) == canonicalChapter(topic.label) else { continue }
+                        parSection[chapter.section, default: (0, 0)].available += 1
+                        if let etat = records[file.fichier + "|" + entree.identite], etat.solved {
+                            parSection[chapter.section, default: (0, 0)].solved += 1
+                        }
+                    }
+                }
             }
         }
         domainesStats = parSection
             .filter { $0.value.available > 0 }
             .map { (section: $0.key, solved: $0.value.solved, available: $0.value.available) }
             .sorted { $0.available > $1.available }
+    }
+    private func fichier(_ source: String) -> ExerciseFile? {
+        catalog.exerciseFiles.first { $0.fichier == source }
     }
     // Une colonne de la semaine : pastille intensifiée selon les réussites du jour.
     private func jourSemaine(offset: Int) -> some View {
