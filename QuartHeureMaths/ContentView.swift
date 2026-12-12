@@ -675,7 +675,7 @@ struct SiteHomeView: View {
                     HStack(spacing: 8) {
                         Text("QUOI DE NEUF ?").font(.caption.bold()).tracking(1).foregroundStyle(Color(red: 0.55, green: 0.28, blue: 0.02))
                         if let date = annonce.date {
-                            Text(Date(timeIntervalSince1970: TimeInterval(date)).formatted(.dateTime.day().month(.wide()))).font(.caption2).foregroundStyle(Color(red: 0.55, green: 0.28, blue: 0.02).opacity(0.7))
+                            Text(Date(timeIntervalSince1970: TimeInterval(date)).formatted(.dateTime.day().month(.wide))).font(.caption2).foregroundStyle(Color(red: 0.55, green: 0.28, blue: 0.02).opacity(0.7))
                         }
                     }
                     Text(annonce.texte).font(.subheadline).foregroundStyle(.primary).lineSpacing(4)
