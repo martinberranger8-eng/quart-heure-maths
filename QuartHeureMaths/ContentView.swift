@@ -589,6 +589,8 @@ struct BackgroundPattern: Identifiable {
         BackgroundPattern(id: "formules", name: "Formules", gradient: false, pattern: "formules"),
         BackgroundPattern(id: "etoiles", name: "Étoiles", gradient: false, pattern: "etoiles"),
         BackgroundPattern(id: "bulles", name: "Bulles", gradient: false, pattern: "bulles"),
+        BackgroundPattern(id: "treillis", name: "Treillis", gradient: false, pattern: "treillis"),
+        BackgroundPattern(id: "vague", name: "Vague", gradient: false, pattern: "vague"),
     ]
     static func theme(id: String) -> BackgroundPattern { all.first { $0.id == id } ?? all[0] }
 }
@@ -1548,6 +1550,28 @@ func dessinerMotif(_ ctx: inout GraphicsContext, size: CGSize, motif: String, in
             let cercle = Path(ellipseIn: CGRect(x: d.x * size.width - d.rayon, y: d.y * size.height - d.rayon, width: d.rayon * 2, height: d.rayon * 2))
             ctx.stroke(cercle, with: .color(ink), lineWidth: 2.2)
         }
+    case "treillis":
+        var aller = Path(), retour = Path()
+        var x: CGFloat = -size.height
+        while x <= size.width {
+            aller.move(to: CGPoint(x: x, y: 0)); aller.addLine(to: CGPoint(x: x + size.height, y: size.height))
+            retour.move(to: CGPoint(x: x + size.height, y: 0)); retour.addLine(to: CGPoint(x: x, y: size.height))
+            x += 44
+        }
+        ctx.stroke(aller, with: .color(ink), lineWidth: 1.6)
+        ctx.stroke(retour, with: .color(ink), lineWidth: 1.6)
+    case "vague":
+        for k in 0..<5 {
+            var path = Path()
+            let base = size.height * (0.16 + 0.18 * CGFloat(k))
+            var x: CGFloat = 0
+            while x <= size.width + 7 {
+                let y = base + size.height * 0.045 * sin(Double(x) / 46.0 + Double(k) * 1.1)
+                if x == 0 { path.move(to: CGPoint(x: x, y: y)) } else { path.addLine(to: CGPoint(x: x, y: y)) }
+                x += 7
+            }
+            ctx.stroke(path, with: .color(ink), lineWidth: 2.2)
+        }
     default: break
     }
 }
@@ -2466,9 +2490,12 @@ struct TopicExerciseView: View {
     @State private var courses: [ExerciseRecord] = []
     // « Mes automatismes » : exercices groupés par palier et par titre d'automatisme.
     @State private var groupesAuto: [GroupeAutomatisme] = []
+    @State private var confettis = false
+    @State private var confettisJoue = false
     @State private var loading = true
     @State private var message: String?
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 VStack(alignment: .leading, spacing: 10) {
@@ -2478,6 +2505,7 @@ struct TopicExerciseView: View {
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(22)
                     .background(SitePalette.heroGradient(), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
                     .modifier(HeroDecor())
+                    .id("haut")
                 if !videos.isEmpty {
                     HStack { Text("Les vidéos").font(.title3.bold()); Spacer(); SiteBadge(title: "\(videos.count) vidéo\(videos.count > 1 ? "s" : "")", icon: "play.rectangle") }
                     VStack(alignment: .leading, spacing: 10) {
@@ -2572,6 +2600,11 @@ struct TopicExerciseView: View {
                     }
                     Label("Progression enregistrée sur cet appareil, sans synchronisation avec le site.", systemImage: "iphone")
                         .font(.footnote).foregroundStyle(.secondary)
+                    Button { withAnimation { proxy.scrollTo("haut", anchor: .top) } } label: {
+                        Label("Revenir au début de la notion", systemImage: "arrow.up")
+                            .font(.footnote.bold()).frame(maxWidth: .infinity).padding(11)
+                            .background(SitePalette.indigo.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }.buttonStyle(.plain)
                 } else {
                     let paliers: [(badge: String, titre: String, records: [ExerciseRecord])] = [
                         ("🌱", "Palier 1 · Je démarre", exercises.filter { $0.exercise.palier == "1" || $0.exercise.palier == nil || $0.exercise.palier == "" }),
@@ -2621,11 +2654,27 @@ struct TopicExerciseView: View {
                     }
                     Label("Progression enregistrée sur cet appareil, sans synchronisation avec le site.", systemImage: "iphone")
                         .font(.footnote).foregroundStyle(.secondary)
+                    Button { withAnimation { proxy.scrollTo("haut", anchor: .top) } } label: {
+                        Label("Revenir au début de la notion", systemImage: "arrow.up")
+                            .font(.footnote.bold()).frame(maxWidth: .infinity).padding(11)
+                            .background(SitePalette.indigo.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }.buttonStyle(.plain)
                 }
             }.frame(maxWidth: 760).padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 32)
         }.background(SiteBackground())
         .navigationTitle(topic).navigationBarTitleDisplayMode(.inline)
         .task { await load() }
+        .onReceive(progress.$records) { _ in verifierConfettis() }
+        .overlay(alignment: .top) { if confettis { ConfettisView().allowsHitTesting(false) } }
+        }
+    }
+    private func verifierConfettis() {
+        let jouables = exercises.filter { !horsCompte($0.exercise) }
+        guard !jouables.isEmpty, jouables.allSatisfy({ progress.records[$0.source + "|" + $0.identity]?.solved == true }) else { return }
+        guard !confettisJoue else { return }
+        confettisJoue = true
+        confettis = true
+        Task { try? await Task.sleep(nanoseconds: 2_600_000_000); confettis = false }
     }
     private func load() async {
         defer { loading = false }
@@ -3011,6 +3060,35 @@ struct AutomatismDrillView: View {
     }
 }
 
+// 🎉 Brève pluie de confettis quand une notion est terminée.
+struct ConfettisView: View {
+    let particules: [(x: CGFloat, delai: Double, taille: CGFloat, couleur: Color, rond: Bool)]
+    @State private var tombe = false
+    init() {
+        let couleurs: [Color] = [
+            Color(red: 21/255, green: 128/255, blue: 61/255), Color(red: 124/255, green: 58/255, blue: 237/255),
+            Color(red: 194/255, green: 65/255, blue: 12/255), Color(red: 190/255, green: 24/255, blue: 93/255),
+            Color(red: 14/255, green: 116/255, blue: 144/255), Color(red: 29/255, green: 78/255, blue: 216/255)]
+        particules = (0..<28).map { i in
+            (x: CGFloat.random(in: 0.04...0.96), delai: Double.random(in: 0...0.7),
+             taille: CGFloat.random(in: 7...13), couleur: couleurs[i % couleurs.count], rond: Bool.random())
+        }
+    }
+    var body: some View {
+        GeometryReader { geo in
+            ForEach(Array(particules.enumerated()), id: \.offset) { _, p in
+                RoundedRectangle(cornerRadius: p.rond ? p.taille / 2 : 2)
+                    .fill(p.couleur)
+                    .frame(width: p.taille, height: p.taille)
+                    .rotationEffect(.degrees(tombe ? 320 : 40))
+                    .position(x: p.x * geo.size.width, y: tombe ? geo.size.height + 60 : -30)
+                    .opacity(tombe ? 0.12 : 1)
+                    .animation(.easeIn(duration: 1.5).delay(p.delai), value: tombe)
+            }
+        }.onAppear { tombe = true }
+    }
+}
+
 struct NativeExerciseView: View {
     let record: ExerciseRecord
     @EnvironmentObject private var progress: LocalProgress
@@ -3322,6 +3400,7 @@ struct LocalAttempt: Codable { var attempts: Int; var solved: Bool }
         videosVues = Set(UserDefaults.standard.stringArray(forKey: "local.videos.v1") ?? [])
         annonceVueID = UserDefaults.standard.string(forKey: "local.annonce.vu")
         streakJours = UserDefaults.standard.integer(forKey: "local.streak.n")
+        daily = UserDefaults.standard.object(forKey: "local.daily.v1") as? [String: Int] ?? [:]
         lastChapterID = UserDefaults.standard.string(forKey: lastChapterKey)
         if let data = UserDefaults.standard.data(forKey: "local.progress.v1"),
            let value = try? JSONDecoder().decode([String: LocalAttempt].self, from: data) { records = value }
@@ -3338,11 +3417,25 @@ struct LocalAttempt: Codable { var attempts: Int; var solved: Bool }
     }
     @Published private(set) var annonceVueID: String?
     @Published private(set) var streakJours: Int
+    @Published private(set) var daily: [String: Int]
     func record(key: String, correct: Bool) {
         var item = records[key] ?? LocalAttempt(attempts: 0, solved: false)
         item.attempts += 1; item.solved = item.solved || correct; records[key] = item
         if let data = try? JSONEncoder().encode(records) { UserDefaults.standard.set(data, forKey: self.key) }
         actualiserStreak()
+        if correct { enregistrerJour() }
+    }
+    // 📅 Exercices réussis par jour, pour la semaine affichée dans Mon espace.
+    private func enregistrerJour() {
+        var jour = daily
+        jour[Self.cleJour(Date()), default: 0] += 1
+        daily = jour
+        UserDefaults.standard.set(daily, forKey: "local.daily.v1")
+    }
+    static func cleJour(_ date: Date) -> String {
+        let formatteur = DateFormatter()
+        formatteur.dateFormat = "yyyy-MM-dd"
+        return formatteur.string(from: date)
     }
     // 🔥 Série de jours : un jour compte dès qu'un exercice est travaillé.
     private func actualiserStreak() {
@@ -3362,7 +3455,9 @@ struct LocalAttempt: Codable { var attempts: Int; var solved: Bool }
         UserDefaults.standard.removeObject(forKey: key)
         UserDefaults.standard.removeObject(forKey: "local.streak.n")
         UserDefaults.standard.removeObject(forKey: "local.streak.last")
+        UserDefaults.standard.removeObject(forKey: "local.daily.v1")
         streakJours = 0
+        daily = [:]
     }
     func toggleFavorite(_ chapterID: String) {
         if favorites.contains(chapterID) { favorites.remove(chapterID) } else { favorites.insert(chapterID) }
@@ -3426,6 +3521,27 @@ struct MySpaceView: View {
                         progressTile(value: "\(progress.attemptCount)", title: "Tentatives", icon: "pencil")
                         progressTile(value: "\(progress.streakJours)", title: progress.streakJours > 1 ? "Jours d’affilée 🔥" : "Jour d’affilée 🔥", icon: "flame.fill")
                     }
+                    Text("Cette semaine").font(.title3.bold())
+                    HStack(spacing: 0) {
+                        ForEach(0..<7, id: \.self) { i in jourSemaine(offset: 6 - i) }
+                    }.padding(17).modifier(SiteCard())
+                    if !domainesStats.isEmpty {
+                        Text("Par domaine").font(.title3.bold())
+                        VStack(alignment: .leading, spacing: 14) {
+                            ForEach(domainesStats, id: \.section) { d in
+                                let tint = chapterTint(d.section)
+                                VStack(alignment: .leading, spacing: 6) {
+                                    HStack(spacing: 9) {
+                                        RoundedRectangle(cornerRadius: 3).fill(tint).frame(width: 14, height: 14)
+                                        Text(d.section).font(.subheadline.bold())
+                                        Spacer()
+                                        Text("\(d.solved)/\(d.available)").font(.caption.bold()).monospacedDigit().foregroundStyle(.secondary)
+                                    }
+                                    ProgressView(value: Double(d.solved) / Double(d.available)).tint(tint)
+                                }
+                            }
+                        }.padding(17).modifier(SiteCard())
+                    }
                     Label("Ces résultats restent sur cet appareil ; ils ne sont pas synchronisés avec le site.", systemImage: "lock.shield")
                         .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(18).modifier(SiteCard())
                     Text("À revoir").font(.title3.bold())
@@ -3472,7 +3588,7 @@ struct MySpaceView: View {
                 }.frame(maxWidth: 700).padding(16).padding(.bottom, 24)
             }.background(SiteBackground())
             .navigationTitle("Mon espace").navigationBarTitleDisplayMode(.inline)
-            .onAppear { chargerARevoir() }
+            .onAppear { chargerARevoir(); chargerDomaines() }
             .confirmationDialog("Effacer toute la progression sur cet appareil ?", isPresented: $confirm, titleVisibility: .visible) {
                 Button("Effacer", role: .destructive) { progress.reset() }
             }
@@ -3480,6 +3596,7 @@ struct MySpaceView: View {
     }
     // Les exercices déjà tentés sans succès : reconstruits depuis la progression locale.
     @State private var aRevoir: [ExerciseRecord] = []
+    @State private var domainesStats: [(section: String, solved: Int, available: Int)] = []
     @State private var videosVuesListees: [(id: String, titre: String, sousTitre: String)] = []
     private func chargerARevoir() {
         var resultats: [ExerciseRecord] = []
@@ -3509,6 +3626,35 @@ struct MySpaceView: View {
     }
     private func fichier(_ source: String) -> ExerciseFile? {
         catalog.exerciseFiles.first { $0.fichier == source }
+    }
+    // Réussites et exercices disponibles, agrégés par domaine du site.
+    private func chargerDomaines() {
+        var parSection: [String: (solved: Int, available: Int)] = [:]
+        for chapter in catalog.chapters {
+            let files = catalog.exerciseFiles.filter { $0.niveau == chapter.niveau && canonicalChapter($0.chapitre) == canonicalChapter(chapter.chapitre) }
+            for topic in chapter.sousParties {
+                let counts = notionCounts(topic: topic.label, files: files, progress: progress)
+                parSection[chapter.section, default: (0, 0)].solved += counts.solved
+                parSection[chapter.section, default: (0, 0)].available += counts.available
+            }
+        }
+        domainesStats = parSection
+            .filter { $0.value.available > 0 }
+            .map { (section: $0.key, solved: $0.value.solved, available: $0.value.available) }
+            .sorted { $0.available > $1.available }
+    }
+    // Une colonne de la semaine : pastille intensifiée selon les réussites du jour.
+    private func jourSemaine(offset: Int) -> some View {
+        let date = Calendar.current.date(byAdding: .day, value: -offset, to: Calendar.current.startOfDay(for: Date())) ?? Date()
+        let nombre = progress.daily[LocalProgress.cleJour(date)] ?? 0
+        let lettre = Calendar.current.veryShortWeekdaySymbols[Calendar.current.component(.weekday, from: date) - 1]
+        return VStack(spacing: 6) {
+            Text(lettre).font(.caption2.bold()).foregroundStyle(offset == 0 ? SitePalette.indigo : Color.secondary)
+            ZStack {
+                Circle().fill(SitePalette.indigo.opacity(nombre > 0 ? min(0.22 + Double(nombre) * 0.14, 0.92) : 0.08)).frame(width: 30, height: 30)
+                if nombre > 0 { Text("\(nombre)").font(.caption2.bold()).foregroundStyle(nombre > 3 ? Color.white : SitePalette.indigo) }
+            }
+        }.frame(maxWidth: .infinity)
     }
     private func progressTile(value: String, title: String, icon: String) -> some View {
         VStack(alignment: .leading, spacing: 10) {
