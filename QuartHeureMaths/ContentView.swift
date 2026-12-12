@@ -1072,88 +1072,88 @@ struct BanqueDefis {
         "Terminale": niveauTerminale,
     ]
     private static let niveau6e: [DefiProbleme] = [
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let x = g.entier(4, 12), k = g.entier(3, 6), c = g.entier(3, 9)
                 return ("Le nombre mystère\n\nJe pense à un nombre. Quand je le multiplie par \(k), puis que j'ajoute \(c), j'obtiens \(k * x + c).\n\nQuel est ce nombre mystère ?", "\(x)", "Recommence en partant de la fin : soustrais \(c), puis divise par \(k).", "En partant de la fin : \(k * x + c) − \(c) = \(k * x + c - c), puis ÷ \(k) → \(x). Le nombre mystère est \(x).")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let gs = g.entier(2, 9), e = g.entier(1, 5)
                 return ("Le stylo et la gomme\n\nUn stylo et une gomme coûtent \(2 * gs + e) € en tout. Le stylo coûte \(e) € de plus que la gomme.\n\nCombien coûte la gomme, en euros ?", "\(gs)", "Si le stylo coûtait le même prix que la gomme, le total baisserait de \(e) €.", "\(2 * gs + e) − \(e) = \(2 * gs) € pour deux gommes : \(2 * gs) ÷ 2 = \(gs) €. La gomme coûte \(gs) €.")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let x = g.entier(3, 9)
                 return ("Les frères et sœurs\n\nL'année dernière, Léo avait le triple de l'âge de sa sœur. Cette année, ils ont à eux deux \(4 * x + 2) ans.\n\nQuel est l'âge de Léo cette année ?", "\(3 * x + 1)", "L'année dernière, leurs deux âges s'ajoutaient pour \(4 * x) ans : cherche quatre parts égales.", "L'année dernière : \(4 * x) ans en quatre parts → la sœur avait \(x) ans et Léo \(3 * x) ans. Cette année, Léo a \(3 * x + 1) ans.")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let l = g.entier(3, 12), d = g.entier(2, 6)
                 return ("Le rectangle secret\n\nUn rectangle a un périmètre de \(4 * l + 2 * d) cm. Sa longueur dépasse sa largeur de \(d) cm.\n\nQuelle est son aire, en cm² ?", "\(l * (l + d))", "Périmètre = 2 × (largeur + longueur). Pose longueur = largeur + \(d).", "Largeur : (\(4 * l + 2 * d) − 2 × \(d)) ÷ 4 = \(l) cm ; longueur : \(l + d) cm. Aire : \(l) × \(l + d) = \(l * (l + d)) cm².")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let n = g.entier(15, 30)
                 return ("La somme de Gauss\n\nAjoute tous les nombres entiers de 1 à \(n).\n\nQue vaut cette somme ?", "\(n * (n + 1) / 2)", "Associe les nombres deux par deux : 1 avec \(n), 2 avec \(n - 1)…", "Astuce de Gauss : \(n) × (\(n) + 1) ÷ 2 = \(n * (n + 1) / 2).")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 return ("Le sac de billes\n\nJ'ai plus de 10 billes et moins de 25. Si je les répartis en sacs de 4, il m'en reste 2. Si je les répartis en sacs de 6, il m'en reste encore 2.\n\nCombien ai-je de billes ?", "14", "Cherche les nombres qui laissent 2 en divisant par 4, puis garde ceux qui marchent aussi pour 6.", "Il faut 4 × k + 2 et 6 × m + 2 : 14 convient (4 × 3 + 2 = 14, 6 × 2 + 2 = 14). Entre 11 et 24, seul 14 marche.")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let y = g.entier(2, 8), x = g.entier(1, 10)
                 return ("Les jetons du porte-monnaie\n\nUne poche contient des jetons de 2 € et des jetons de 5 € : \(x + y) jetons en tout, pour une somme de \(2 * x + 5 * y) €.\n\nCombien y a-t-il de jetons de 5 € ?", "\(y)", "Si tous les jetons valaient 2 €, la poche vaudrait \(2 * (x + y)) € : il manque \(3 * y) €, et chaque jeton de 5 € ajoute 3 €.", "\(2 * x + 5 * y) − \(2 * (x + y)) = \(3 * y) ; chaque jeton de 5 € apporte 3 € de plus : \(3 * y) ÷ 3 = \(y) jetons de 5 €.")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let c = g.choix([6, 9, 12, 15])
                 return ("Carré et triangle\n\nUn carré de côté \(c) cm a exactement le même périmètre qu'un triangle équilatéral.\n\nQuel est le côté du triangle, en cm ?", "\(4 * c / 3)", "Périmètre du carré : \(4 * c) cm. Le triangle équilatéral a 3 côtés égaux.", "Périmètre du carré : \(c) × 4 = \(4 * c) cm. Chaque côté du triangle : \(4 * c) ÷ 3 = \(4 * c / 3) cm.")
             }
     ]
     private static let niveau5e: [DefiProbleme] = [
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let x = g.entier(4, 12), k = g.entier(2, 4), ss = g.entier(2, 6)
                 return ("Le nombre mystère, version corsée\n\nJe pense à un nombre. Je le multiplie par \(k), je soustrais \(ss), puis je double le résultat : j'obtiens \(2 * (k * x - ss)).\n\nQuel est ce nombre ?", "\(x)", "Part de la fin : \(2 * (k * x - ss)) ÷ 2 = \(k * x - ss), puis ajoute \(ss).", "\(2 * (k * x - ss)) ÷ 2 = \(k * x - ss) ; \(k * x - ss) + \(ss) = \(k * x) ; ÷ \(k) → \(x).")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let t = g.choix([500, 600, 900])
                 return ("La tarte\n\nUne tarte pèse \(t) g. J'en mange les deux cinquièmes, puis le quart de ce qu'il reste.\n\nQuelle masse de tarte reste-t-il, en grammes ?", "\(9 * t / 20)", "Après les deux cinquièmes, il reste les trois cinquièmes. Puis tu manges un quart de ce reste : il en reste les trois quarts.", "Il reste \(t) × 3/5 = \(3 * t / 5) g, puis \(3 * t / 5) × 3/4 = \(9 * t / 20) g.")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let d = g.choix([3, 4, 6, 8])
                 return ("La carte au trésor\n\nSur une carte à l'échelle 1/250 000, deux villes sont distantes de \(d) cm.\n\nQuelle est la distance réelle, en km ?", decFR(2.5 * Double(d)), "1 cm sur la carte représente 250 000 cm réels. Combien de kilomètres ?", "\(d) cm représentent \(d) × 2,5 km = \(decFR(2.5 * Double(d))) km (car 250 000 cm = 2,5 km).")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let c1 = g.choix([8, 10, 12]), kk = g.choix([2, 4])
                 return ("Les carrés imbriqués\n\nDans un carré de côté \(c1) cm, on place un carré de côté \(c1 - kk) cm.\n\nQuelle est l'aire de la bande qui reste, en cm² ?", "\(kk * (2 * c1 - kk))", "Aire de la bande = aire du grand carré − aire du petit carré.", "\(c1)² − \(c1 - kk)² = \(c1 * c1) − \((c1 - kk) * (c1 - kk)) = \(kk * (2 * c1 - kk)) cm².")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let t0 = g.entier(-3, 5), a0 = g.entier(4, 8), b0 = g.entier(2, 5), c0 = g.entier(3, 7)
                 return ("La température\n\nÀ midi, il fait \(t0) °C. En fin d'après-midi, la température baisse de \(a0) °C. Dans la nuit, elle remonte de \(b0) °C, puis au petit matin elle baisse encore de \(c0) °C.\n\nQuelle est la température au petit matin ?", "\(t0 - a0 + b0 - c0)", "Fais les changements un par un, en gardant bien les signes.", "\(t0) − \(a0) = \(t0 - a0) ; \(t0 - a0) + \(b0) = \(t0 - a0 + b0) ; \(t0 - a0 + b0) − \(c0) = \(t0 - a0 + b0 - c0) °C.")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let y = g.entier(3, 9), x = g.entier(4, 12)
                 return ("La cour de ferme\n\nDans une cour, il y a des poules (2 pattes) et des moutons (4 pattes) : \(x + y) têtes et \(2 * x + 4 * y) pattes.\n\nCombien y a-t-il de moutons ?", "\(y)", "Si tous les animaux avaient 2 pattes, il y en aurait \(2 * (x + y)). Chaque mouton ajoute 2 pattes.", "\(2 * x + 4 * y) − \(2 * (x + y)) = \(2 * y) pattes en trop ; \(2 * y) ÷ 2 = \(y) moutons.")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let a0 = g.choix([12, 15, 18, 21, 24])
                 return ("Le triangle isocèle\n\nUn triangle isocèle a un angle au sommet qui mesure \(a0) ° de plus qu'un angle de la base.\n\nCombien mesure un angle de la base, en degrés ?", "\((180 - a0) / 3)", "Les deux angles de la base sont égaux, et la somme des trois angles vaut 180°.", "Soit b un angle de la base : b + b + (b + \(a0)) = 180 → 3b = \(180 - a0) → b = \((180 - a0) / 3)°.")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let t = g.choix([32, 40, 56, 72])
                 return ("L'argent du week-end\n\nJ'ai dépensé les trois quarts de mon argent, puis la moitié de ce qui restait. Il me reste \(t / 8) €.\n\nCombien d'argent avais-je au départ, en euros ?", "\(t)", "Après les trois quarts, il reste un quart. Après la moitié de ce quart, il reste un huitième du total.", "Il reste 1/4 × 1/2 = 1/8 du total : \(t / 8) × 8 = \(t) €.")
             }
     ]
     private static let niveau4e: [DefiProbleme] = [
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let choix = g.choix([(60, 2, 15, 135), (60, 3, 30, 195), (72, 2, 45, 189), (90, 2, 30, 195), (80, 3, 15, 260)])
                 let (v, h, m, d) = choix
                 return ("Le train\n\nUn train parcourt \(d) km en \(h) h \(m) min.\n\nQuelle est sa vitesse moyenne, en km/h ?", "\(v)", "Convertis les minutes en heures : \(m) min = \(decFR(Double(m) / 60.0)) h.", "Durée : \(h) h \(m) min = \(decFR(Double(h) + Double(m) / 60.0)) h. Vitesse : \(d) ÷ \(decFR(Double(h) + Double(m) / 60.0)) = \(v) km/h.")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let w = g.entier(6, 15), d = g.entier(3, 9)
                 return ("Le rectangle et son aire\n\nUn rectangle a un périmètre de \(4 * w + 2 * d) cm. Sa longueur dépasse sa largeur de \(d) cm.\n\nQuelle est son aire, en cm² ?", "\(w * (w + d))", "Périmètre = 2 × (largeur + longueur). Pose longueur = largeur + \(d) et résous.", "Largeur : (\(4 * w + 2 * d) − 2 × \(d)) ÷ 4 = \(w) cm ; longueur \(w + d) cm ; aire \(w) × \(w + d) = \(w * (w + d)) cm².")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let tri = g.choix([(3, 4, 5), (6, 8, 10), (5, 12, 13), (9, 12, 15), (8, 15, 17), (7, 24, 25)])
                 let (a0, b0, c0) = tri
                 return ("Pythagore direct\n\nUn triangle rectangle a deux côtés de l'angle droit qui mesurent \(a0) cm et \(b0) cm.\n\nQuelle est la longueur de l'hypoténuse, en cm ?", "\(c0)", "Théorème de Pythagore : le carré de l'hypoténuse égale la somme des carrés des deux autres côtés.", "\(a0)² + \(b0)² = \(a0 * a0) + \(b0 * b0) = \(c0 * c0), donc l'hypoténuse mesure \(c0) cm.")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let choix = g.choix([(1, 120, 32), (1, 180, 48), (1, 240, 64), (2, 150, 30), (2, 200, 40), (2, 250, 50)])
                 let (variante, total, reste) = choix
                 let enonce = variante == 1
@@ -1164,40 +1164,40 @@ struct BanqueDefis {
                     : "Il reste 3/5 × 1/3 = 1/5 du total : \(reste) × 5 = \(total) €."
                 return (enonce, "\(total)", "Calcule la fraction du total qui reste à la fin, en multipliant les fractions restantes.", explication)
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let ouv = g.choix([(3, 12, 4), (4, 12, 6), (4, 16, 8), (6, 12, 9)])
                 let (n1, j1, n2) = ouv
                 return ("Le chantier\n\n\(n1) ouvriers construisent un mur en \(j1) jours, en travaillant tous au même rythme.\n\nCombien de jours faudrait-il à \(n2) ouvriers, au même rythme ?", "\(n1 * j1 / n2)", "Plus d'ouvriers, moins de jours : le produit (ouvriers × jours) reste constant.", "\(n1) × \(j1) = \(n1 * j1) « ouvriers-jours » ; \(n1 * j1) ÷ \(n2) = \(n1 * j1 / n2) jours.")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let k = g.entier(5, 8)
                 return ("Les puissances de 2\n\nCalcule la somme 1 + 2 + 4 + 8 + … jusqu'à \(1 << k) (chaque terme double le précédent).\n\nQue vaut cette somme ?", "\((1 << (k + 1)) - 1)", "Compare la somme avec le double du dernier terme : que manque-t-il ?", "En ajoutant 1 à la somme, on obtient \(1 << (k + 1)) : la somme vaut donc \(1 << (k + 1)) − 1 = \((1 << (k + 1)) - 1).")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let tab = g.choix([(84, 60), (72, 48), (96, 60), (80, 64), (90, 75)])
                 let (a0, b0) = tab
                 var u = a0, v = b0
                 while v != 0 { let r = u % v; u = v; v = r }
                 return ("Les sachets de carrés\n\nUne tablette de chocolat a \(a0) carrés, une autre en a \(b0). On prépare des sachets identiques contenant le même nombre de carrés de chaque tablette, sans rien casser et en utilisant tous les carrés.\n\nQuel est le plus grand nombre de carrés par sachet ?", "\(u)", "Cherche le plus grand diviseur commun (algorithme d'Euclide : divise, garde le reste, recommence).", "PGCD(\(a0), \(b0)) = \(u) : on fait des sachets de \(u) carrés de chaque tablette.")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let duo = g.choix([(43, 12), (38, 10), (47, 15), (41, 13)])
                 let (p, f) = duo
                 return ("Le père et le fils\n\nUn père a \(p) ans et son fils \(f) ans.\n\nDans combien d'années l'âge du père sera-t-il le double de celui du fils ?", "\(p - 2 * f)", "Écris \(p) + x = 2 × (\(f) + x), puis résous.", "\(p) + \(p - 2 * f) = \(2 * p - 2 * f) et 2 × (\(f) + \(p - 2 * f)) = \(2 * p - 2 * f) : le double est atteint dans \(p - 2 * f) ans.")
             }
     ]
     private static let niveau3e: [DefiProbleme] = [
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let duo = g.choix([(250, 180), (200, 150), (180, 210), (220, 140)])
                 let (c, t) = duo
                 return ("Au café\n\nDeux cafés et un thé coûtent \(decFR(Double(2 * c + t) / 100.0)) €. Un café et deux thés coûtent \(decFR(Double(c + 2 * t) / 100.0)) €.\n\nCombien coûte un café, en centimes ?", "\(c)", "Additionne les deux tickets : 3 cafés + 3 thés = un prix rond. Soustrais-les : un café − un thé.", "En additionnant : 3 × (café + thé) = \(3 * (c + t)) centimes, donc café + thé = \(c + t). Alors café = \(2 * c + t) − \(c + t) = \(c) centimes.")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let duo = g.choix([(12, 27), (14, 33), (16, 28)])
                 let (ss, pp) = duo
                 return ("Identités remarquables\n\nDeux nombres x et y vérifient : x + y = \(ss) et x × y = \(pp).\n\nQue vaut x² + y² ?", "\(ss * ss - 2 * pp)", "Développe (x + y)² = x² + 2xy + y².", "(x + y)² = \(ss * ss) = x² + y² + 2 × \(pp), donc x² + y² = \(ss * ss) − \(2 * pp) = \(ss * ss - 2 * pp).")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let tri = g.choix([(5, 12, 13, true), (6, 7, 11, false), (9, 40, 41, true), (8, 10, 12, false), (7, 24, 25, true)])
                 let (a0, b0, c0, rect) = tri
                 let explication = rect
@@ -1205,13 +1205,13 @@ struct BanqueDefis {
                     : "\(a0)² + \(b0)² = \(a0 * a0) + \(b0 * b0) = \(a0 * a0 + b0 * b0) ≠ \(c0 * c0) : le triangle n'est pas rectangle."
                 return ("Rectangle ou pas ?\n\nUn triangle a des côtés de \(a0) cm, \(b0) cm et \(c0) cm.\n\nEst-il rectangle ? Réponds par oui ou par non.", rect ? "oui" : "non", "Vérifie si le carré du plus grand côté égale la somme des carrés des deux autres.", explication)
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let duo = g.choix([(6, 4, 10), (9, 6, 8), (8, 5, 12), (10, 4, 7)])
                 let (h, o1, o2) = duo
                 let hh = Double(h) * Double(o2) / Double(o1)
                 return ("L'ombre du mât\n\nUn mât vertical de \(h) m projette une ombre de \(o1) m. Au même moment, un arbre projette une ombre de \(o2) m.\n\nQuelle est la hauteur de l'arbre, en mètres ?", decFR(hh), "Les triangles sont semblables : hauteur ÷ ombre est le même rapport pour les deux.", "Rapport : \(h) ÷ \(o1) = \(decFR(Double(h) / Double(o1))) ; hauteur arbre = \(decFR(Double(h) / Double(o1))) × \(o2) = \(decFR(hh)) m.")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let s6 = g.choix([5, 6, 7, 8, 9])
                 var compt = 0
                 var morceaux: [String] = []
@@ -1221,85 +1221,85 @@ struct BanqueDefis {
                 }
                 return ("Les deux dés\n\nOn lance deux dés à 6 faces et on note la somme des deux résultats.\n\nCombien de tirages différents donnent une somme de \(s6) ?", "\(compt)", "Pour chaque résultat du premier dé, cherche le résultat du second qui donne la somme \(s6).", "Tirages : \(morceaux.joined(separator: ", ")) — soit \(compt) tirages.")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let duo = g.choix([(4, 120), (6, 180), (8, 240), (4, 180)])
                 let (gg, ll) = duo
                 return ("PGCD et PPCM\n\nDeux nombres ont un PGCD égal à \(gg) et un PPCM égal à \(ll).\n\nQue vaut leur produit a × b ?", "\(gg * ll)", "Rappel de cours : PGCD(a, b) × PPCM(a, b) = a × b.", "a × b = \(gg) × \(ll) = \(gg * ll).")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let quad = g.choix([(3, 7, 2, 5), (5, 4, 3, 6), (4, 9, 2, 1), (6, 5, 4, 7)])
                 let (a0, b0, c0, d0) = quad
                 return ("L'équation piégée\n\nPour quel nombre x a-t-on exactement : \(a0)x − \(b0) = \(c0)x + \(d0) ?", "\((b0 + d0) / (a0 - c0))", "Regroupe les x d'un côté et les nombres de l'autre.", "\(a0)x − \(c0)x = \(b0) + \(d0) → \(a0 - c0)x = \(b0 + d0) → x = \(b0 + d0) ÷ \(a0 - c0) = \((b0 + d0) / (a0 - c0)).")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let duo = g.choix([(12, 16), (14, 10), (16, 8), (10, 14)])
                 let (m1, m2) = duo
                 return ("Les notes du trimestre\n\nAu trimestre, Léa a eu 5 notes de \(m1)/20 et 3 notes de \(m2)/20.\n\nQuelle est sa moyenne générale (sur 20) ?", decFR((5 * Double(m1) + 3 * Double(m2)) / 8.0), "Additionne toutes les notes puis divise par le nombre total de notes.", "(5 × \(m1) + 3 × \(m2)) ÷ 8 = \(5 * m1 + 3 * m2) ÷ 8 = \(decFR((5 * Double(m1) + 3 * Double(m2)) / 8.0)).")
             }
     ]
     private static let niveau2nd: [DefiProbleme] = [
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let a0 = g.choix([10, 20, 25, 50])
                 return ("Hausse puis baisse\n\nUn prix augmente de \(a0) %, puis baisse aussitôt de \(a0) %.\n\nAu total, de combien de pourcentages a-t-il baissé ? (réponds avec le nombre : pour 5 % réponds 5)", decFR(Double(a0 * a0) / 100.0), "Prends un prix de 100 € et applique les deux changements l'un après l'autre.", "Depuis 100 € : × \(decFR(1 + Double(a0) / 100)) puis × \(decFR(1 - Double(a0) / 100)) = \(decFR(1 - Double(a0 * a0) / 10000)) ; baisse de \(decFR(Double(a0 * a0) / 100.0)) %.")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let s0 = g.choix([4, 6, 8, 10])
                 return ("La racine double\n\nL'équation x² − \(s0)x + k = 0 (avec k inconnu) a une unique solution.\n\nQue vaut k ?", "\(s0 * s0 / 4)", "Une unique solution signifie que le discriminant est nul : \(s0)² − 4k = 0.", "Δ = \(s0 * s0) − 4k = 0 → k = \(s0 * s0) ÷ 4 = \(s0 * s0 / 4).")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let duo = g.choix([(11, 5), (13, 7), (17, 9), (15, 3)])
                 let (ss, dd) = duo
                 return ("Somme et différence\n\nOn sait que x + y = \(ss) et x − y = \(dd).\n\nQue vaut x × y ?", "\((ss * ss - dd * dd) / 4)", "Trouve d'abord x et y : additionne puis soustrais les deux égalités.", "x = (\(ss) + \(dd)) ÷ 2 = \((ss + dd) / 2) et y = (\(ss) − \(dd)) ÷ 2 = \((ss - dd) / 2) ; produit = \((ss + dd) / 2) × \((ss - dd) / 2) = \((ss * ss - dd * dd) / 4).")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let r0 = g.choix([3, 4, 5, 6])
                 return ("Le carré inscrit\n\nUn carré est inscrit dans un cercle de rayon \(r0) cm (ses sommets sont sur le cercle).\n\nQuelle est l'aire du carré, en cm² ?", "\(2 * r0 * r0)", "La diagonale du carré est un diamètre du cercle ; aire d'un carré = diagonale² ÷ 2.", "Diagonale = \(2 * r0) cm ; aire = \(2 * r0)² ÷ 2 = \(4 * r0 * r0) ÷ 2 = \(2 * r0 * r0) cm².")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let trio = g.choix([(15, 17, 16), (10, 12, 11), (14, 18, 16), (12, 20, 14)])
                 let (m1, m2, m3) = trio
                 return ("Les moyennes croisées\n\nLa moyenne de x et y vaut \(m1), celle de y et z vaut \(m2), celle de x et z vaut \(m3).\n\nQue vaut x + y + z ?", "\(m1 + m2 + m3)", "Additionne les trois égalités : chaque variable y est comptée deux fois.", "2(x + y + z) = 2 × (\(m1) + \(m2) + \(m3)) = \(2 * (m1 + m2 + m3)), donc x + y + z = \(m1 + m2 + m3).")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let t0 = g.choix([10, 5, 20, 8])
                 let v = 1000.0 * (1 + Double(t0) / 100) * (1 + Double(t0) / 100)
                 return ("Les intérêts composés\n\nOn place 1 000 € à \(t0) % par an, intérêts composés (les intérêts rapportent à leur tour).\n\nQuelle est la valeur du placement après 2 ans, en euros ?", decFR(v), "Applique le coefficient \(decFR(1 + Double(t0) / 100)) deux fois de suite.", "1 000 × \(decFR(1 + Double(t0) / 100)) = \(decFR(1000 * (1 + Double(t0) / 100))) ; puis × \(decFR(1 + Double(t0) / 100)) = \(decFR(v)) €.")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let quad = g.choix([(18, 15, 7, 4), (20, 14, 6, 3), (16, 17, 8, 5), (22, 13, 9, 2)])
                 let (a0, e0, d0, n0) = quad
                 return ("La classe de langues\n\nDans une classe, \(a0) élèves apprennent l'allemand, \(e0) l'espagnol, \(d0) apprennent les deux et \(n0) n'en apprennent aucun.\n\nCombien d'élèves compte la classe ?", "\(a0 + e0 - d0 + n0)", "Ceux qui apprennent les deux sont comptés deux fois si on additionne tout.", "Allemand ou espagnol : \(a0) + \(e0) − \(d0) = \(a0 + e0 - d0) ; plus les \(n0) sans langue : \(a0 + e0 - d0 + n0) élèves.")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let quad = g.choix([(1, 2, 7, 10, 10), (0, 0, 9, 12, 15), (-5, 12, 4, 24, 15), (0, 0, 8, -6, 10)])
                 let (x1, y1, x2, y2, d0) = quad
                 return ("La distance\n\nA( \(x1) ; \(y1) ) et B( \(x2) ; \(y2) ) dans un repère orthonormé.\n\nQuelle est la distance AB ?", "\(d0)", "Théorème de Pythagore sur les différences de coordonnées.", "AB² = (\(x2) − (\(x1)))² + (\(y2) − (\(y1)))² = \(d0 * d0), donc AB = \(d0).")
             }
     ]
     private static let niveau1ere: [DefiProbleme] = [
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let trio = g.choix([(100.0, 1.05, 20.0), (200.0, 1.1, 10.0), (150.0, 1.1, 15.0), (120.0, 1.05, 30.0)])
                 let (u0, r0, a0) = trio
                 let u1 = r0 * u0 + a0
                 let u2 = r0 * u1 + a0
                 return ("La suite récurrente\n\nUne suite est définie par u₀ = \(decFR(u0)) et, pour tout n : uₙ₊₁ = \(decFR(r0)) × uₙ + \(decFR(a0)).\n\nQue vaut u₂ ?", decFR(u2), "Calcule d'abord u₁, puis refais exactement la même opération.", "u₁ = \(decFR(r0)) × \(decFR(u0)) + \(decFR(a0)) = \(decFR(u1)) ; u₂ = \(decFR(r0)) × \(decFR(u1)) + \(decFR(a0)) = \(decFR(u2)).")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let duo = g.choix([(6, 9), (9, 18), (12, 27)])
                 let (b0, c0) = duo
                 return ("Les extrema\n\nUn polynôme f(x) = x³ − \(b0)x² + \(c0)x admet deux extrema locaux.\n\nQue vaut la somme des abscisses de ces deux extrema ?", decFR(2 * Double(b0) / 3), "Les extrema annulent f′(x) = 3x² − \(2 * b0)x + \(c0). Dans un trinôme ax² + bx + c, la somme des racines vaut −b/a.", "f′(x) = 3x² − \(2 * b0)x + \(c0) : somme des racines = \(2 * b0) ÷ 3 = \(decFR(2 * Double(b0) / 3)).")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let trio = g.choix([(0.5, 0.4, 0.5), (0.6, 0.5, 0.6), (0.4, 0.5, 0.4)])
                 let (pa, pba, pb) = trio
                 return ("Probabilités conditionnelles\n\nOn sait que P(A) = \(decFR(pa)), P(B sachant A) = \(decFR(pba)) et P(B) = \(decFR(pb)).\n\nQue vaut P(A sachant B) ?", decFR(pa * pba / pb), "P(A ∩ B) = P(A) × P(B sachant A), puis P(A sachant B) = P(A ∩ B) ÷ P(B).", "P(A ∩ B) = \(decFR(pa)) × \(decFR(pba)) = \(decFR(pa * pba)) ; P(A sachant B) = \(decFR(pa * pba)) ÷ \(decFR(pb)) = \(decFR(pa * pba / pb)).")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let duo = g.choix([(4, 9), (6, 7), (8, 15), (10, 21)])
                 let (ss, pp) = duo
                 return ("Le trinôme mystère\n\nP(x) = x² − sx + p où s et p sont inconnus. On sait que P(1) = \(1 - ss + pp) et P(−1) = \(1 + ss + pp).\n\nQue vaut p ?", "\(pp)", "P(1) = 1 − s + p et P(−1) = 1 + s + p : additionne puis soustrais ces deux égalités.", "En additionnant : 2 + 2p = \(2 + 2 * pp) → p = \(pp). (Et s = \(ss), cohérent avec P(1) = \(1 - ss + pp).)")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let tri = g.choix([(1, 2, 4, 6, 7, 10, true), (0, 0, 3, 1, 6, 3, false), (2, 3, 5, 7, 8, 11, true), (1, 1, 4, 5, 9, 11, false)])
                 let (xa, ya, xb, yb, xc, yc, ok) = tri
                 let det = (xb - xa) * (yc - yb) - (yb - ya) * (xc - xb)
@@ -1308,16 +1308,16 @@ struct BanqueDefis {
                     : "vect(AB) = (\(xb - xa) ; \(yb - ya)) et vect(BC) = (\(xc - xb) ; \(yc - yb)) : déterminant \(det) ≠ 0, donc ils ne sont pas alignés."
                 return ("Alignés ou pas ?\n\nLes points A( \(xa) ; \(ya) ), B( \(xb) ; \(yb) ) et C( \(xc) ; \(yc) ) sont-ils alignés ? Réponds par oui ou par non.", ok ? "oui" : "non", "Compare les vecteurs AB et BC : leur déterminant (x₁ × y₂ − y₁ × x₂) dit s'ils sont colinéaires.", explication)
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let p0 = g.choix([24, 36, 44, 60])
                 return ("L'aire maximale\n\nParmi tous les rectangles de périmètre \(p0) cm, on cherche celui d'aire maximale.\n\nQuelle est cette aire maximale, en cm² ?", "\((p0 / 4) * (p0 / 4))", "Pour un périmètre fixé, l'aire est maximale quand le rectangle est un carré.", "Carré de côté \(p0) ÷ 4 = \(p0 / 4) cm : aire = \(p0 / 4)² = \((p0 / 4) * (p0 / 4)) cm².")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let duo = g.choix([(7, 43), (5, 32), (12, 48), (3, 39)])
                 let (u1, u10) = duo
                 return ("La suite arithmétique\n\nUne suite arithmétique commence à u₁ = \(u1) et atteint u₁₀ = \(u10).\n\nQue vaut u₂₀ ?", "\(u1 + 19 * ((u10 - u1) / 9))", "La raison vaut (u₁₀ − u₁) ÷ 9 ; puis u₂₀ = u₁ + 19 × raison.", "Raison : (\(u10) − \(u1)) ÷ 9 = \((u10 - u1) / 9) ; u₂₀ = \(u1) + 19 × \((u10 - u1) / 9) = \(u1 + 19 * ((u10 - u1) / 9)).")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let duo = g.choix([(5, 3), (4, 2), (3, 1), (6, 3)])
                 let (n0, k0) = duo
                 var comb = 1
@@ -1326,7 +1326,7 @@ struct BanqueDefis {
             }
     ]
     private static let niveauTerminale: [DefiProbleme] = [
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let trio = g.choix([(2.0, 2.0, 3.0), (4.0, 2.0, 3.0), (5.0, 3.0, 1.0), (1.0, 3.0, 2.0)])
                 let (u0, r0, a0) = trio
                 let u1 = r0 * u0 + a0
@@ -1334,39 +1334,39 @@ struct BanqueDefis {
                 let u3 = r0 * u2 + a0
                 return ("Suite récurrente, jusqu'à u₃\n\nSuite définie par u₀ = \(decFR(u0)) et uₙ₊₁ = \(decFR(r0)) uₙ + \(decFR(a0)).\n\nQue vaut u₃ ?", decFR(u3), "Applique trois fois la même formule, pas à pas.", "u₁ = \(decFR(u1)) ; u₂ = \(decFR(u2)) ; u₃ = \(decFR(u3)).")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let duo = g.choix([(2, 1), (3, 3), (2, 3), (3, 1)])
                 let (a0, b0) = duo
                 return ("Dérivée d'un produit\n\nf(x) = (\(a0)x + \(b0)) e^x.\n\nQue vaut f′(0) ?", "\(a0 + b0)", "Dérive un produit : (uv)′ = u′v + uv′ avec u = \(a0)x + \(b0) et v = e^x.", "f′(x) = (\(a0) + \(a0)x + \(b0)) e^x ; f′(0) = \(a0 + b0) × 1 = \(a0 + b0).")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let trio = g.choix([(3, 2, 2), (3, 4, 2), (6, 2, 2), (3, 4, 3), (3, 2, 3)])
                 let (a0, b0, n0) = trio
                 return ("Le calcul d'aire\n\nCalcule l'intégrale de 0 à \(n0) de la fonction f(x) = \(a0)x² + \(b0)x.\n\nQue vaut cette intégrale ?", "\(a0 * n0 * n0 * n0 / 3 + b0 * n0 * n0 / 2)", "Une primitive de \(a0)x² + \(b0)x est \(decFR(Double(a0) / 3))x³ + \(decFR(Double(b0) / 2))x².", "F(\(n0)) − F(0) = \(decFR(Double(a0) / 3)) × \(n0 * n0 * n0) + \(decFR(Double(b0) / 2)) × \(n0 * n0) = \(a0 * n0 * n0 * n0 / 3 + b0 * n0 * n0 / 2).")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let trio = g.choix([(0.3, 0.9, 0.5), (0.2, 0.8, 0.4), (0.4, 0.75, 0.6), (0.5, 0.7, 0.5)])
                 let (pa, pba, pb) = trio
                 return ("Formule de Bayes\n\nP(A) = \(decFR(pa)), P(B sachant A) = \(decFR(pba)), P(B) = \(decFR(pb)).\n\nQue vaut P(A sachant B) ?", decFR(pa * pba / pb), "P(A ∩ B) = P(A) × P(B sachant A), puis divise par P(B).", "P(A ∩ B) = \(decFR(pa)) × \(decFR(pba)) = \(decFR(pa * pba)) ; P(A sachant B) = \(decFR(pa * pba)) ÷ \(decFR(pb)) = \(decFR(pa * pba / pb)).")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let duo = g.choix([(2, 6), (3, 7), (5, 5), (2, 8)])
                 let (b0, k0) = duo
                 var terme = 1, somme = 0
                 for _ in 1...k0 { terme *= b0; somme += terme }
                 return ("Somme géométrique\n\nS = \(b0) + \(b0)² + … + \(b0)^\(k0) (tous les termes jusqu'à la puissance \(k0)).\n\nQue vaut S ?", "\(somme)", "Multiplie S par \(b0) et compare avec S : la différence révèle la formule.", "S = (\(b0)^\(k0 + 1) − \(b0)) ÷ \(b0 - 1) = \(somme).")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let duo = g.choix([(3, 5), (6, 2), (6, 5), (3, 2)])
                 let (r0, h0) = duo
                 return ("Le volume du cône\n\nUn cône a un rayon de \(r0) cm et une hauteur de \(h0) cm (on prend π ≈ 3,14).\n\nQuel est son volume, en cm³ ?", decFR(3.14 * Double(r0 * r0 * h0) / 3.0), "V = π × r² × h ÷ 3.", "V = 3,14 × \(r0 * r0) × \(h0) ÷ 3 = \(decFR(3.14 * Double(r0 * r0 * h0) / 3.0)) cm³.")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let duo = g.choix([(7, 4), (3, 2), (12, 5), (5, 6)])
                 let (u1, r0) = duo
                 return ("Somme des 20 premiers termes\n\nSuite arithmétique de premier terme u₁ = \(u1) et de raison \(r0).\n\nQue vaut la somme des 20 premiers termes (de u₁ à u₂₀) ?", "\(10 * (2 * u1 + 19 * r0))", "S = nombre de termes × (premier + dernier) ÷ 2 ; calcule d'abord u₂₀ = u₁ + 19 × raison.", "u₂₀ = \(u1) + 19 × \(r0) = \(u1 + 19 * r0) ; S = 20 × (\(u1) + \(u1 + 19 * r0)) ÷ 2 = \(10 * (2 * u1 + 19 * r0)).")
             },
-            DefiProbleme { g in
+            DefiProbleme { (g: inout Generateur) -> (enonce: String, reponse: String, indice: String, explication: String) in
                 let duo = g.choix([(5, 3), (6, 3), (5, 4), (6, 2)])
                 let (n0, k0) = duo
                 var comb = 1
