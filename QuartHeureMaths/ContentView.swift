@@ -957,6 +957,11 @@ struct ContentView: View {
         NativeMathTabShell(selectedTab: $selectedTab, catalog: catalog, progress: progress, appearance: appearance)
             .ignoresSafeArea()
             .task { await catalog.load() }
+            .fullScreenCover(item: $progress.feteSerie) { fete in
+                PleinEcranSucces(titre: fete.titre, sousTitre: "Continue comme ça, la flamme grandit !",
+                                 symbole: "flame.fill", couleur: Color(red: 0.95, green: 0.45, blue: 0.15),
+                                 onFermer: { progress.fermerFete() })
+            }
     }
 }
 struct NativeMathTabShell: UIViewControllerRepresentable {
@@ -1791,9 +1796,7 @@ struct DefiView: View {
                 }
             }.frame(maxWidth: 700).padding(16).padding(.bottom, 22)
         }.background(SiteBackground())
-        .fullScreenCover(isPresented: $celebration) {
-            PleinEcranSucces(titre: "Excellent !", sousTitre: "Défi du jour réussi", onFermer: { celebration = false })
-        }
+        .overlay(alignment: .top) { if celebration { ConfettisView().allowsHitTesting(false) } }
         .onAppear { charger() }
     }
     private func charger() {
@@ -4118,6 +4121,8 @@ struct ConfettisView: View {
 struct PleinEcranSucces: View {
     var titre: String = "Bravo !"
     var sousTitre: String = "Exercice réussi"
+    var symbole: String = "checkmark"
+    var couleur: Color = Color(red: 0.16, green: 0.72, blue: 0.35)
     var onFermer: (() -> Void)? = nil
     @State private var entre = false
     @State private var coche = false
@@ -4140,9 +4145,9 @@ struct PleinEcranSucces: View {
                     Scintillement(texte: "✧", x: -72, y: 58, taille: 16, delai: 0.9)
                     Scintillement(texte: "✦", x: 90, y: 52, taille: 22, delai: 1.3)
                     Scintillement(texte: "✧", x: 0, y: -98, taille: 14, delai: 0.7)
-                    Circle().fill(Color(red: 0.16, green: 0.72, blue: 0.35)).frame(width: 126, height: 126)
-                        .shadow(color: Color(red: 0.16, green: 0.72, blue: 0.35).opacity(0.5), radius: 26, y: 6)
-                    Image(systemName: "checkmark").font(.system(size: 60, weight: .black)).foregroundStyle(.white)
+                    Circle().fill(couleur).frame(width: 126, height: 126)
+                        .shadow(color: couleur.opacity(0.5), radius: 26, y: 6)
+                    Image(systemName: symbole).font(.system(size: 60, weight: .black)).foregroundStyle(.white)
                         .scaleEffect(coche ? 1 : 0.15)
                         .opacity(coche ? 1 : 0)
                 }
@@ -4161,7 +4166,10 @@ struct PleinEcranSucces: View {
         .animation(.spring(response: 0.4, dampingFraction: 0.6), value: entre)
         .animation(.spring(response: 0.35, dampingFraction: 0.5).delay(0.12), value: coche)
         .animation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true), value: brillance)
-        .onAppear { entre = true; coche = true; brillance = true }
+        .onAppear {
+            entre = true; coche = true; brillance = true
+            Task { try? await Task.sleep(nanoseconds: 3_200_000_000); onFermer?() }
+        }
     }
 }
 
@@ -4170,7 +4178,7 @@ private struct AnneauPulse: View {
     let delai: Double
     @State private var parti = false
     var body: some View {
-        Circle().stroke(Color(red: 0.16, green: 0.72, blue: 0.35).opacity(0.65), lineWidth: 3)
+        Circle().stroke(couleur.opacity(0.65), lineWidth: 3)
             .scaleEffect(parti ? 2.3 : 0.9)
             .opacity(parti ? 0 : 0.75)
             .animation(.easeOut(duration: 1.7).repeatForever(autoreverses: false).delay(delai), value: parti)
@@ -4213,7 +4221,6 @@ struct NativeExerciseView: View {
     @State private var completed: [Int: String] = [:]
     @State private var checked = false
     @State private var wasCorrect = false
-    @State private var celebration = false
     @State private var hint = false
     private var kind: String { exercise.type.lowercased() }
     private var choices: [String] { exercise.choix.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty } }
@@ -4354,10 +4361,6 @@ struct NativeExerciseView: View {
                         let retour = UINotificationFeedbackGenerator()
                         retour.notificationOccurred(wasCorrect ? .success : .warning)
                     }
-                    if wasCorrect {
-                        celebration = true
-                        Task { try? await Task.sleep(nanoseconds: 2_400_000_000); celebration = false }
-                    }
                 } label: {
                     Label("Vérifier ma réponse", systemImage: "checkmark.circle.fill")
                         .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 13)
@@ -4393,9 +4396,6 @@ struct NativeExerciseView: View {
             }
           }.frame(maxWidth: 760).padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 32)
         }.background(SiteBackground()).navigationTitle("Exercice").navigationBarTitleDisplayMode(.inline)
-        .fullScreenCover(isPresented: $celebration) {
-            PleinEcranSucces(titre: "Bravo !", sousTitre: "Exercice réussi", onFermer: { celebration = false })
-        }
     }
 }
 
@@ -4500,11 +4500,19 @@ struct SimpleCourseView: View {
 }
 
 struct LocalAttempt: Codable { var attempts: Int; var solved: Bool }
+// 🔥 Une fête plein écran quand la série de jours d'affilée augmente d'1.
+struct FeteSerie: Identifiable {
+    let jours: Int
+    var id: Int { jours }
+    var titre: String { "Série de \(jours) " + (jours > 1 ? "jours" : "jour") + " !" }
+}
+
 @MainActor final class LocalProgress: ObservableObject {
     @Published private(set) var records: [String: LocalAttempt]
     @Published private(set) var favorites: Set<String>
     @Published private(set) var videosVues: Set<String>
     @Published private(set) var lastChapterID: String?
+    @Published var feteSerie: FeteSerie?
     private let key = "local.progress.v1"
     private let lastChapterKey = "local.lastChapter.v1"
     init() {
@@ -4559,10 +4567,19 @@ struct LocalAttempt: Codable { var attempts: Int; var solved: Bool }
         let hier = formatteur.string(from: Calendar.current.date(byAdding: .day, value: -1, to: Date()) ?? Date())
         let dernier = UserDefaults.standard.string(forKey: "local.streak.last")
         guard dernier != aujourd else { return }
+        let ancien = streakJours
         let total = (dernier == hier) ? UserDefaults.standard.integer(forKey: "local.streak.n") + 1 : 1
         UserDefaults.standard.set(total, forKey: "local.streak.n")
         UserDefaults.standard.set(aujourd, forKey: "local.streak.last")
         streakJours = total
+        if total > ancien {
+            // 🎉 La série augmente d'1 : grand écran de célébration, après un court instant.
+            let fete = FeteSerie(jours: total)
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 1_200_000_000)
+                feteSerie = fete
+            }
+        }
     }
     func reset() {
         records = [:]
@@ -4574,6 +4591,7 @@ struct LocalAttempt: Codable { var attempts: Int; var solved: Bool }
         streakJours = 0
         daily = [:]
         defis = []
+        feteSerie = nil
     }
     // 🎯 Un défi réussi est daté : un par jour au plus.
     func marquerDefi(_ date: String) {
@@ -4581,6 +4599,7 @@ struct LocalAttempt: Codable { var attempts: Int; var solved: Bool }
         defis.append(date)
         UserDefaults.standard.set(defis, forKey: "local.challenges.v1")
     }
+    func fermerFete() { feteSerie = nil }
     func toggleFavorite(_ chapterID: String) {
         if favorites.contains(chapterID) { favorites.remove(chapterID) } else { favorites.insert(chapterID) }
         UserDefaults.standard.set(Array(favorites).sorted(), forKey: "local.favorites.v1")
