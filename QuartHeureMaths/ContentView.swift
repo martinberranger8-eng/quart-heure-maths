@@ -47,13 +47,71 @@ struct Chapter: Decodable, Identifiable {
 struct Topic: Decodable, Identifiable {
     let label: String
     let videos: [String]
+    var lien: String?
     var id: String { label }
+}
+
+// Lien d'une notion (MathALÉA, autre page du site…), format du site :
+// « Nom | adresse » ou seulement l'adresse, un lien par ligne ou séparés par « ; ».
+struct SiteLink: Identifiable {
+    let id: Int
+    let nom: String
+    let adresse: String
+    let interne: Bool
+}
+
+func lireLiens(_ brut: String?) -> [SiteLink] {
+    guard let brut, !brut.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
+    var liens: [SiteLink] = []
+    let lignes = brut.components(separatedBy: .newlines).flatMap { $0.components(separatedBy: " ; ") }
+    for ligne in lignes {
+        let ligne = ligne.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !ligne.isEmpty else { continue }
+        // « Nom | adresse », « Nom : adresse » ou adresse seule.
+        var nom = ""; var adresse = ligne
+        if let range = ligne.range(of: "\\s*[|:]\\s*((?:https?://|www\\.|coopmaths\\.fr|/(?!/))\\S*)$", options: .regularExpression) {
+            nom = String(ligne[ligne.startIndex..<range.lowerBound]).trimmingCharacters(in: CharacterSet(charactersIn: "|: "))
+            adresse = String(ligne[range.upperBound...])
+        }
+        if adresse.hasPrefix("www.") || adresse.hasPrefix("coopmaths.fr") { adresse = "https://" + adresse }
+        let interne = adresse.hasPrefix("/") || adresse.lowercased().range(of: "^https?://(www\\.)?lequartheuremaths\\.fr(/|$)", options: .regularExpression) != nil
+        if nom.isEmpty {
+            nom = adresse.range(of: "coopmaths|mathalea", options: [.regularExpression, .caseInsensitive]) != nil ? "S’entraîner sur Mathalea" : (interne ? "Voir aussi" : "Lien")
+        }
+        liens.append(SiteLink(id: liens.count, nom: nom, adresse: adresse, interne: interne))
+    }
+    return liens
+}
+
+func ouvrirLien(_ adresse: String) {
+    var s = adresse.trimmingCharacters(in: .whitespacesAndNewlines)
+    if s.hasPrefix("/") { s = "https://lequartheuremaths.fr" + s }
+    guard let url = URL(string: s), url.scheme == "https" || url.scheme == "http" else { return }
+    UIApplication.shared.open(url)
 }
 
 // Phase A : catalogue distant (fichiers JSON publics) avec cache local validé.
 // Priorité : dernier catalogue distant validé → contenu embarqué. Une mise à jour
 // défectueuse n'est jamais activée : les fichiers sont téléchargés et décodés dans
 // une zone temporaire, puis basculés d'un bloc.
+// Annonce du bandeau « Quoi de neuf ? » du site et documents par chapitre :
+// servis tels quels par l'API, relus à chaque ouverture de l'application.
+struct SiteAnnonce: Decodable, Equatable {
+    let id: String
+    let date: Int?
+    let texte: String
+    var lien: String?
+    var lienTexte: String?
+}
+struct DocumentEntry: Decodable, Identifiable {
+    let id: String
+    let niveau: String
+    let chapitre: String
+    var categorie: String?
+    var nom: String
+    var fichier: String
+}
+
 struct RemoteManifest: Decodable {
     let schema: Int?
     let version: String
@@ -68,6 +126,8 @@ struct RemoteManifest: Decodable {
     // par l'app avec .json et les sous-dossiers exercices/ et variants/.
     static let apiBase = URL(string: "https://martinberranger8-eng.github.io/qhm-content-api/api/v1/")!
     @Published private(set) var contentVersion: String
+    @Published private(set) var documents: [DocumentEntry] = []
+    @Published private(set) var annonce: SiteAnnonce?
     private let cacheRoot: URL
     private let versionKey = "remote.catalog.version"
     private let etagKey = "remote.catalog.etag"
@@ -110,6 +170,31 @@ struct RemoteManifest: Decodable {
     func siteData() -> Data? { data(forResource: "site", subdirectory: nil) }
     func exerciseData(_ fichier: String) -> Data? { data(forResource: fichier, subdirectory: "exercices") }
     func variantData(_ fichier: String) -> Data? { data(forResource: fichier, subdirectory: "variants") }
+
+    // Extras du site (annonce, documents) : lus du cache pour l'ouverture hors ligne.
+    func loadCachedExtras() {
+        if let data = try? Data(contentsOf: cacheRoot.appendingPathComponent("documents.json")),
+           let valeur = try? JSONDecoder().decode([DocumentEntry].self, from: data) { documents = valeur }
+        if let data = try? Data(contentsOf: cacheRoot.appendingPathComponent("annonce.json")),
+           let valeur = try? JSONDecoder().decode(SiteAnnonce.self, from: data) { annonce = valeur }
+    }
+
+    // Relit l'annonce et les documents du site via l'API (fichiers légers, sans manifest).
+    // Retourne true si quelque chose a changé.
+    func fetchExtras() async -> Bool {
+        var change = false
+        if let data = try? await download("annonce.json"), let valeur = try? JSONDecoder().decode(SiteAnnonce.self, from: data), valeur != annonce {
+            try? data.write(to: cacheRoot.appendingPathComponent("annonce.json"))
+            annonce = valeur
+            change = true
+        }
+        if let data = try? await download("documents.json"), let valeur = try? JSONDecoder().decode([DocumentEntry].self, from: data), valeur != documents {
+            try? data.write(to: cacheRoot.appendingPathComponent("documents.json"))
+            documents = valeur
+            change = true
+        }
+        return change
+    }
 
     // Vérifie le manifest ; télécharge et valide une nouvelle version si nécessaire.
     // Retourne true si le catalogue local a été remplacé. Jamais d'exception propagée.
@@ -187,13 +272,22 @@ struct RemoteManifest: Decodable {
     @Published var loading = false
     @Published var error: String?
     @Published private(set) var contentVersion = ""
+    @Published private(set) var annonce: SiteAnnonce?
+    @Published private(set) var documents: [DocumentEntry] = []
 
     func load() async {
         loading = true
+        CatalogStore.shared.loadCachedExtras()
         decodeCatalog()
         loading = false
-        // Vérification du catalogue distant après l'affichage : l'ouverture n'attend jamais le réseau.
-        if await CatalogStore.shared.refresh() { decodeCatalog() }
+        await reloadRemote()
+    }
+    // Vérifie la source en ligne (catalogue, annonce, documents) : appelé à
+    // l'ouverture et chaque retour dans l'application. Jamais bloquant.
+    func reloadRemote() async {
+        let catalogueChange = await CatalogStore.shared.refresh()
+        let extrasChange = await CatalogStore.shared.fetchExtras()
+        if catalogueChange || extrasChange { decodeCatalog() }
     }
     private func decodeCatalog() {
         do {
@@ -203,12 +297,14 @@ struct RemoteManifest: Decodable {
             for file in site.exercices {
                 if !allChapters.contains(where: { $0.niveau == file.niveau && canonicalChapter($0.chapitre) == canonicalChapter(file.chapitre) }) {
                     allChapters.append(Chapter(niveau: file.niveau, section: "Exercices complémentaires", chapitre: file.chapitre,
-                        sousParties: file.sousParties.map { Topic(label: $0.label, videos: []) }))
+                        sousParties: file.sousParties.map { Topic(label: $0.label, videos: [], lien: nil) }))
                 }
             }
             chapters = allChapters
             exerciseFiles = site.exercices
             contentVersion = CatalogStore.shared.contentVersion
+            annonce = CatalogStore.shared.annonce
+            documents = CatalogStore.shared.documents
             error = nil
         } catch {
             self.error = "Impossible de charger les chapitres inclus dans l’application."
@@ -529,6 +625,7 @@ struct SiteHomeView: View {
     @EnvironmentObject private var appearance: AppearanceController
     @EnvironmentObject private var progress: LocalProgress
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.scenePhase) private var scenePhase
     private var isDark: Bool { scheme == .dark }
     private var resumeChapter: Chapter? {
         guard let id = progress.lastChapterID else { return nil }
@@ -538,6 +635,7 @@ struct SiteHomeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: appearance.compactCards ? 18 : 26) {
                 hero
+                if let annonce = catalog.annonce, progress.derniereAnnonceVue != annonce.id { bandeauAnnonce(annonce) }
                 if let chapter = resumeChapter { resumeCard(chapter) }
                 levelGroup("Collège", subtitle: "Construis des bases solides", levels: Array(Level.all.prefix(4)), tint: SitePalette.violet)
                 levelGroup("Lycée", subtitle: "Continue à progresser", levels: Array(Level.all.dropFirst(4)), tint: SitePalette.orange)
@@ -545,6 +643,44 @@ struct SiteHomeView: View {
                     .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
             }.frame(maxWidth: 950).padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 32)
         }.background(SiteBackground())
+        .onChange(of: scenePhase) { phase in
+            // À chaque retour dans l'application : le contenu suit le site en continu.
+            if phase == .active { Task { await catalog.reloadRemote() } }
+        }
+    }
+    // Bandeau « Quoi de neuf ? », comme l'accueil du site : le texte vient du site,
+    // la croix le fait disparaître jusqu'à la prochaine annonce.
+    private func bandeauAnnonce(_ annonce: SiteAnnonce) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "megaphone.fill").font(.headline).foregroundStyle(.white)
+                    .frame(width: 42, height: 42).background(Color.white.opacity(0.2), in: RoundedRectangle(cornerRadius: 13))
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 8) {
+                        Text("QUOI DE NEUF ?").font(.caption.bold()).tracking(1).foregroundStyle(Color(red: 0.55, green: 0.28, blue: 0.02))
+                        if let date = annonce.date {
+                            Text(Date(timeIntervalSince1970: TimeInterval(date)).formatted(.dateTime.day().month().wide())).font(.caption2).foregroundStyle(Color(red: 0.55, green: 0.28, blue: 0.02).opacity(0.7))
+                        }
+                    }
+                    Text(annonce.texte).font(.subheadline).foregroundStyle(.primary).lineSpacing(4)
+                }
+                Spacer(minLength: 0)
+                Button { progress.marquerAnnonceVue(annonce.id) } label: {
+                    Image(systemName: "xmark").font(.caption.bold()).foregroundStyle(Color(red: 0.55, green: 0.28, blue: 0.02))
+                        .frame(width: 30, height: 30).background(Color.white.opacity(0.35), in: Circle())
+                }.accessibilityLabel("Masquer cette annonce")
+            }
+            if let lien = annonce.lien, !lien.isEmpty {
+                Button { ouvrirLien(lien) } label: {
+                    Label(annonce.lienTexte?.isEmpty == false ? annonce.lienTexte! : "En savoir plus", systemImage: "arrow.up.right")
+                        .font(.subheadline.bold()).foregroundStyle(Color(red: 0.55, green: 0.28, blue: 0.02))
+                }
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(18)
+            .background(LinearGradient(colors: [Color(red: 1, green: 0.96, blue: 0.88), Color(red: 1, green: 0.92, blue: 0.80)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Color(red: 0xB4/255, green: 0x53/255, blue: 0x09/255).opacity(0.25), lineWidth: 1))
+            .shadow(color: Color(red: 0xB4/255, green: 0x53/255, blue: 0x09/255).opacity(0.15), radius: 12, y: 5)
+            .accessibilityIdentifier("home.annonce")
     }
     private var hero: some View {
         ZStack {
@@ -881,6 +1017,19 @@ struct LegalInfoView: View {
     }
 }
 
+// Décor mathématique des bandeaux : symboles en filigrane, dans l'esprit du site.
+struct HeroDecor: ViewModifier {
+    @EnvironmentObject private var appearance: AppearanceController
+    func body(content: Content) -> some View {
+        content.overlay(alignment: .trailing) {
+            if appearance.decorations {
+                Text("π ∑ √").font(.system(size: 58, weight: .bold, design: .serif).italic())
+                    .foregroundStyle(.white.opacity(0.12)).rotationEffect(.degrees(-8))
+                    .padding(.trailing, 10).accessibilityHidden(true).allowsHitTesting(false)
+            }
+        }
+    }
+}
 struct SheetHero: View {
     let title: String
     let subtitle: String
@@ -895,6 +1044,7 @@ struct SheetHero: View {
             Spacer(minLength: 0)
         }.frame(maxWidth: .infinity, alignment: .leading).padding(20)
             .background(SitePalette.heroGradient(), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .modifier(HeroDecor())
     }
 }
 
@@ -933,14 +1083,36 @@ func chapterParts(_ title: String) -> (code: String?, title: String) {
     guard parts.count == 2, parts[0].range(of: "^[A-Za-z][0-9]+$", options: .regularExpression) != nil else { return (nil, title) }
     return (parts[0], parts[1].trimmingCharacters(in: .whitespacesAndNewlines))
 }
-func chapterTint(_ section: String) -> Color {
-    let section = canonicalChapter(section)
+// Couleurs des domaines du site : chaque domaine a sa couleur, comme les
+// pastilles du site (N nombres, D données, P proportionnalité, M mesures,
+// G géométrie, A algorithmique, Z automatismes).
+let domaineCouleurs: [String: (accent: (CGFloat, CGFloat, CGFloat), sombre: (CGFloat, CGFloat, CGFloat))] = [
+    "N": ((0x15/255, 0x80/255, 0x3D/255), (134/255, 239/255, 172/255)),
+    "D": ((0xBE/255, 0x18/255, 0x5D/255), (249/255, 168/255, 212/255)),
+    "P": ((0x0E/255, 0x74/255, 0x90/255), (103/255, 232/255, 249/255)),
+    "M": ((0xC2/255, 0x41/255, 0x0C/255), (253/255, 186/255, 116/255)),
+    "G": ((0x7C/255, 0x3A/255, 0xED/255), (196/255, 181/255, 253/255)),
+    "A": ((0x1D/255, 0x4E/255, 0xD8/255), (147/255, 197/255, 253/255)),
+    "Z": ((0xB4/255, 0x53/255, 0x09/255), (252/255, 211/255, 77/255)),
+]
+func domainLetter(_ chapitre: String, section: String) -> String {
+    let lettres = Set(["N", "D", "P", "M", "G", "A", "Z"])
+    if let lettre = chapitre.first, lettres.contains(String(lettre)) { return String(lettre) }
+    let s = canonicalChapter(section)
+    if s.contains("geometrie") || s.contains("espace") { return "G" }
+    if s.contains("mesure") || s.contains("grandeur") { return "M" }
+    if s.contains("donnees") || s.contains("gestion") { return "D" }
+    if s.contains("proportionnalite") || s.contains("fonction") { return "P" }
+    if s.contains("algorithmique") || s.contains("programmation") { return "A" }
+    if s.contains("automatismes") { return "Z" }
+    return "N"
+}
+func chapterTint(_ section: String, _ chapitre: String = "") -> Color {
+    let couleurs = domaineCouleurs[domainLetter(chapitre, section: section)] ?? domaineCouleurs["N"]!
     return Color(uiColor: UIColor { trait in
-        let dark = trait.userInterfaceStyle == .dark
-        if section.contains("geometr") { return dark ? UIColor(red: 0.44, green: 0.87, blue: 0.91, alpha: 1) : UIColor(red: 0.07, green: 0.48, blue: 0.56, alpha: 1) }
-        if section.contains("mesure") { return dark ? UIColor(red: 1.0, green: 0.75, blue: 0.40, alpha: 1) : UIColor(red: 0.66, green: 0.29, blue: 0.05, alpha: 1) }
-        if section.contains("donnee") { return dark ? UIColor(red: 0.45, green: 0.88, blue: 0.70, alpha: 1) : UIColor(red: 0.06, green: 0.42, blue: 0.32, alpha: 1) }
-        return dark ? UIColor(red: 0.77, green: 0.69, blue: 1, alpha: 1) : UIColor(red: 109/255, green: 40/255, blue: 217/255, alpha: 1)
+        trait.userInterfaceStyle == .dark
+            ? UIColor(red: couleurs.sombre.0, green: couleurs.sombre.1, blue: couleurs.sombre.2, alpha: 1)
+            : UIColor(red: couleurs.accent.0, green: couleurs.accent.1, blue: couleurs.accent.2, alpha: 1)
     })
 }
 func chapterIcon(_ section: String) -> String {
@@ -1040,7 +1212,7 @@ struct LevelView: View {
                         if !group.isEmpty {
                             VStack(alignment: .leading, spacing: 12) {
                                 HStack(spacing: 10) {
-                                    RoundedRectangle(cornerRadius: 2).fill(chapterTint(section)).frame(width: 5, height: 25)
+                                    RoundedRectangle(cornerRadius: 2).fill(chapterTint(section, group.first?.chapitre ?? "")).frame(width: 5, height: 25)
                                     Text(section).font(.title3.bold())
                                 }.padding(.horizontal, 4)
                                 ForEach(group) { chapter in
@@ -1131,7 +1303,7 @@ struct ChapterCard: View {
     let chapter: Chapter
     var totals: NotionCounts?
     private var parts: (code: String?, title: String) { chapterParts(chapter.chapitre) }
-    private var tint: Color { chapterTint(chapter.section) }
+    private var tint: Color { chapterTint(chapter.section, chapter.chapitre) }
     private var videoCount: Int { chapter.sousParties.flatMap(\.videos).filter { youtubeID($0) != nil }.count }
     private var status: String { totals?.status ?? "" }
     private var percent: Int { totals.map { Int(($0.percent * 100).rounded()) } ?? 0 }
@@ -1192,6 +1364,7 @@ struct ChapterCard: View {
 struct ChapterView: View {
     @EnvironmentObject private var progress: LocalProgress
     @EnvironmentObject private var appearance: AppearanceController
+    @ObservedObject private var store = CatalogStore.shared
     let chapter: Chapter
     let exerciseFiles: [ExerciseFile]
     var levelChapters: [Chapter] = []
@@ -1200,8 +1373,11 @@ struct ChapterView: View {
     private var matchingFiles: [ExerciseFile] {
         exerciseFiles.filter { $0.niveau == chapter.niveau && canonicalChapter($0.chapitre) == canonicalChapter(chapter.chapitre) }
     }
+    private var documentsDuChapitre: [DocumentEntry] {
+        store.documents.filter { $0.niveau == chapter.niveau && canonicalChapter($0.chapitre) == canonicalChapter(chapter.chapitre) }
+    }
     private var parts: (code: String?, title: String) { chapterParts(chapter.chapitre) }
-    private var tint: Color { chapterTint(chapter.section) }
+    private var tint: Color { chapterTint(chapter.section, chapter.chapitre) }
     private var chapterTotals: NotionCounts {
         notionStats.values.reduce(into: NotionCounts()) { total, counts in
             total.available += counts.available; total.solved += counts.solved; total.attempted += counts.attempted
@@ -1227,7 +1403,26 @@ struct ChapterView: View {
                         .padding(.horizontal, 12).padding(.vertical, 8).background(Color.white.opacity(0.16), in: Capsule())
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(22)
                     .background(SitePalette.heroGradient(), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                    .modifier(HeroDecor())
                 progressCard
+                if !documentsDuChapitre.isEmpty {
+                    HStack { Text("Les documents").font(.title3.bold()); Spacer(); SiteBadge(title: "\(documentsDuChapitre.count) document\(documentsDuChapitre.count > 1 ? "s" : "")", icon: "doc.text") }
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(documentsDuChapitre) { doc in
+                            HStack(spacing: 12) {
+                                Image(systemName: (doc.categorie ?? "").lowercased().contains("exerc") ? "pencil.and.list.clipboard" : "doc.text.fill")
+                                    .font(.headline).foregroundStyle(tint)
+                                    .frame(width: 40, height: 40).background(tint.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(doc.nom).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                                    Text((doc.categorie ?? "Document") + " · sur le site, avec un compte").font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Image(systemName: "lock.fill").font(.caption).foregroundStyle(.secondary)
+                            }.padding(.vertical, 2)
+                        }
+                    }.padding(17).modifier(SiteCard())
+                }
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Les notions du chapitre").font(.title3.bold())
@@ -1239,17 +1434,26 @@ struct ChapterView: View {
                 ForEach(Array(chapter.sousParties.enumerated()), id: \.offset) { index, topic in
                     VStack(alignment: .leading, spacing: 14) {
                         NavigationLink {
-                            TopicExerciseView(topic: topic.label, files: matchingFiles, videos: topic.videos.compactMap { youtubeID($0) })
+                            TopicExerciseView(topic: topic.label, files: matchingFiles, videos: topic.videos.compactMap { youtubeID($0) }, liens: lireLiens(topic.lien))
                         } label: {
                             HStack(alignment: .center, spacing: 14) {
                                 Text("\(index + 1)").font(.headline.bold()).foregroundStyle(Color(uiColor: .systemBackground))
-                                    .frame(width: 42, height: 42).background(tint, in: RoundedRectangle(cornerRadius: 13))
+                                    .frame(width: 42, height: 42).background(LinearGradient(colors: [tint, tint.opacity(0.72)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                                    .shadow(color: tint.opacity(0.35), radius: 6, y: 3)
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(topic.label).font(.headline).foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true)
                                     let videosNotion = topic.videos.compactMap { youtubeID($0) }
+                                    let vuesNotion = videosNotion.filter { progress.videosVues.contains($0) }.count
                                     if let counts = notionStats[topic.label], counts.available > 0 {
                                         HStack(spacing: 6) {
-                                            if !videosNotion.isEmpty {
+                                            if counts.solved == counts.available {
+                                                Text("🏆").font(.caption)
+                                            } else if counts.solved > 0 {
+                                                Text("🏃").font(.caption)
+                                            } else if counts.attempted > 0 {
+                                                Text("🌱").font(.caption)
+                                            }
+                                            if videosNotion.count > vuesNotion {
                                                 Label(videosNotion.count == 1 ? "1 vidéo" : "\(videosNotion.count) vidéos", systemImage: "play.rectangle.fill").font(.caption).foregroundStyle(Color(red: 0.85, green: 0.22, blue: 0.27))
                                             }
                                             Text("✎ \(counts.available) exercice\(counts.available > 1 ? "s" : "")").font(.caption).foregroundStyle(.secondary)
@@ -1260,7 +1464,7 @@ struct ChapterView: View {
                                             }
                                         }
                                     } else if !videosNotion.isEmpty {
-                                        Label(videosNotion.count == 1 ? "1 vidéo à regarder" : "\(videosNotion.count) vidéos à regarder", systemImage: "play.rectangle.fill").font(.caption).foregroundStyle(Color(red: 0.85, green: 0.22, blue: 0.27))
+                                        Label(vuesNotion == videosNotion.count ? "Vidéos visionnées ✓" : (videosNotion.count == 1 ? "1 vidéo à regarder" : "\(videosNotion.count) vidéos à regarder"), systemImage: "play.rectangle.fill").font(.caption).foregroundStyle(vuesNotion == videosNotion.count ? Color.green : Color(red: 0.85, green: 0.22, blue: 0.27))
                                     } else {
                                         Text("Explorer cette notion").font(.caption).foregroundStyle(.secondary)
                                     }
@@ -1327,6 +1531,7 @@ func youtubeID(_ string: String) -> String? {
 
 struct VideoPlayerView: View {
     @EnvironmentObject private var appearance: AppearanceController
+    @EnvironmentObject private var progress: LocalProgress
     let videoID: String
     var body: some View {
         ScrollView {
@@ -1339,6 +1544,7 @@ struct VideoPlayerView: View {
                 }.padding(14).modifier(SiteCard())
             }.frame(maxWidth: 700).padding(16)
         }.background(SiteBackground()).navigationTitle("Vidéo").navigationBarTitleDisplayMode(.inline)
+        .onAppear { progress.marquerVideoVue(videoID) }
     }
 }
 
@@ -1499,6 +1705,7 @@ struct TopicExerciseView: View {
     let topic: String
     let files: [ExerciseFile]
     var videos: [String] = []
+    var liens: [SiteLink] = []
     @State private var exercises: [ExerciseRecord] = []
     @State private var courses: [ExerciseRecord] = []
     @State private var consultables: [ExerciseRecord] = []
@@ -1513,17 +1720,43 @@ struct TopicExerciseView: View {
                     Text("Comprendre, puis s’entraîner à son rythme.").font(.subheadline).foregroundStyle(Color.white.opacity(0.85))
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(22)
                     .background(SitePalette.heroGradient(), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                    .modifier(HeroDecor())
                 if !videos.isEmpty {
                     HStack { Text("Les vidéos").font(.title3.bold()); Spacer(); SiteBadge(title: "\(videos.count) vidéo\(videos.count > 1 ? "s" : "")", icon: "play.rectangle") }
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 10) {
                         ForEach(Array(videos.enumerated()), id: \.offset) { index, videoID in
                             NavigationLink { VideoPlayerView(videoID: videoID) } label: {
-                                HStack {
+                                HStack(spacing: 12) {
                                     Image(systemName: "play.rectangle.fill").foregroundStyle(Color(red: 0.85, green: 0.22, blue: 0.27))
-                                    Text(videos.count == 1 ? "Regarder la vidéo" : "Regarder la vidéo \(index + 1)").font(.subheadline.weight(.semibold))
+                                        .frame(width: 40, height: 40).background(Color(red: 0.85, green: 0.22, blue: 0.27).opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(videos.count == 1 ? "Regarder la vidéo" : "Regarder la vidéo \(index + 1)").font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                                        if progress.videosVues.contains(videoID) {
+                                            Label("Visionnée", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(.green)
+                                        }
+                                    }
                                     Spacer()
-                                    Image(systemName: "arrow.up.right").font(.caption)
-                                }.foregroundStyle(SitePalette.indigo).padding(.vertical, 3)
+                                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(SitePalette.indigo)
+                                }.padding(.vertical, 2)
+                            }.buttonStyle(.plain)
+                        }
+                    }.padding(17).modifier(SiteCard())
+                }
+                if !liens.isEmpty {
+                    HStack { Text("Pour aller plus loin").font(.title3.bold()); Spacer(); SiteBadge(title: "\(liens.count) lien\(liens.count > 1 ? "s" : "")", icon: "link") }
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(liens) { lien in
+                            Button { ouvrirLien(lien.adresse) } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: lien.interne ? "safari.fill" : "arrow.up.right.square.fill").foregroundStyle(SitePalette.indigo)
+                                        .frame(width: 40, height: 40).background(SitePalette.indigo.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(lien.nom).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                                        Text(lien.interne ? "Sur le site" : "Ouvre dans Safari").font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(.secondary)
+                                }.padding(.vertical, 2)
                             }.buttonStyle(.plain)
                         }
                     }.padding(17).modifier(SiteCard())
@@ -1961,16 +2194,25 @@ struct LocalAttempt: Codable { var attempts: Int; var solved: Bool }
 @MainActor final class LocalProgress: ObservableObject {
     @Published private(set) var records: [String: LocalAttempt]
     @Published private(set) var favorites: Set<String>
+    @Published private(set) var videosVues: Set<String>
     @Published private(set) var lastChapterID: String?
     private let key = "local.progress.v1"
     private let lastChapterKey = "local.lastChapter.v1"
     init() {
         favorites = Set(UserDefaults.standard.stringArray(forKey: "local.favorites.v1") ?? [])
+        videosVues = Set(UserDefaults.standard.stringArray(forKey: "local.videos.v1") ?? [])
         lastChapterID = UserDefaults.standard.string(forKey: lastChapterKey)
         if let data = UserDefaults.standard.data(forKey: "local.progress.v1"),
            let value = try? JSONDecoder().decode([String: LocalAttempt].self, from: data) { records = value }
         else { records = [:] }
     }
+    func marquerVideoVue(_ id: String) {
+        guard !videosVues.contains(id) else { return }
+        videosVues.insert(id)
+        UserDefaults.standard.set(Array(videosVues).sorted(), forKey: "local.videos.v1")
+    }
+    var derniereAnnonceVue: String? { UserDefaults.standard.string(forKey: "local.annonce.vu") }
+    func marquerAnnonceVue(_ id: String) { UserDefaults.standard.set(id, forKey: "local.annonce.vu") }
     func record(key: String, correct: Bool) {
         var item = records[key] ?? LocalAttempt(attempts: 0, solved: false)
         item.attempts += 1; item.solved = item.solved || correct; records[key] = item
