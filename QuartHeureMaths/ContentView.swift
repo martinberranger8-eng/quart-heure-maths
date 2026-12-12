@@ -179,16 +179,22 @@ struct RemoteManifest: Decodable {
            let valeur = try? JSONDecoder().decode(SiteAnnonce.self, from: data) { annonce = valeur }
     }
 
-    // Relit l'annonce et les documents du site via l'API (fichiers légers, sans manifest).
-    // Retourne true si quelque chose a changé.
+    // Relit l'annonce et les documents du site (fichiers légers, sans manifest) :
+    // d'abord l'API miroir, puis le site lui-même. Retourne true si ça a changé.
     func fetchExtras() async -> Bool {
+        func charger(_ cheminAPI: String, cheminSite: String) async -> Data? {
+            if let data = try? await download(cheminAPI) { return data }
+            return try? await downloadSite(cheminSite)
+        }
         var change = false
-        if let data = try? await download("annonce.json"), let valeur = try? JSONDecoder().decode(SiteAnnonce.self, from: data), valeur != annonce {
+        if let data = await charger("annonce.json", cheminSite: "donnees/publie/annonce.json"),
+           let valeur = try? JSONDecoder().decode(SiteAnnonce.self, from: data), valeur != annonce {
             try? data.write(to: cacheRoot.appendingPathComponent("annonce.json"))
             annonce = valeur
             change = true
         }
-        if let data = try? await download("documents.json"), let valeur = try? JSONDecoder().decode([DocumentEntry].self, from: data), valeur != documents {
+        if let data = await charger("documents.json", cheminSite: "donnees/documents.json"),
+           let valeur = try? JSONDecoder().decode([DocumentEntry].self, from: data), valeur != documents {
             try? data.write(to: cacheRoot.appendingPathComponent("documents.json"))
             documents = valeur
             change = true
@@ -259,6 +265,16 @@ struct RemoteManifest: Decodable {
 
     private func download(_ path: String) async throws -> Data {
         var request = URLRequest(url: Self.apiBase.appendingPathComponent(path))
+        request.timeoutInterval = 30
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200, !data.isEmpty else { throw URLError(.badServerResponse) }
+        return data
+    }
+
+    // Repli direct sur le site, comme le fait la page du site : certains fichiers
+    // (documents) ne sont pas toujours servis à l'API miroir.
+    private func downloadSite(_ chemin: String) async throws -> Data {
+        var request = URLRequest(url: URL(string: "https://lequartheuremaths.fr/")!.appendingPathComponent(chemin))
         request.timeoutInterval = 30
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse, http.statusCode == 200, !data.isEmpty else { throw URLError(.badServerResponse) }
