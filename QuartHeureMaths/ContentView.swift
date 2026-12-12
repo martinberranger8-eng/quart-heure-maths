@@ -1791,7 +1791,10 @@ struct DefiView: View {
                 }
             }.frame(maxWidth: 700).padding(16).padding(.bottom, 22)
         }.background(SiteBackground())
-        .overlay(alignment: .top) { if celebration { ConfettisView().allowsHitTesting(false) } }
+        .overlay {
+            if celebration { PleinEcranSucces(titre: "Excellent !", sousTitre: "Défi du jour réussi", onFermer: { celebration = false }) }
+        }
+        .animation(.easeInOut(duration: 0.3), value: celebration)
         .onAppear { charger() }
     }
     private func charger() {
@@ -3689,9 +3692,12 @@ struct TopicExerciseView: View {
         .navigationTitle(topic).navigationBarTitleDisplayMode(.inline)
         .task { await load() }
         .onReceive(progress.$records) { _ in verifierConfettis(); verifierFlash() }
-        .overlay(alignment: .top) {
-            if confettis { ConfettisView().allowsHitTesting(false) }
-            if flashSucces { ToastSucces().allowsHitTesting(false).padding(.top, 10) }
+        .overlay {
+            ZStack {
+                if confettis && !flashSucces { ConfettisView().allowsHitTesting(false) }
+                if flashSucces { PleinEcranSucces(titre: "Bravo !", sousTitre: "Exercice réussi", onFermer: { flashSucces = false }) }
+            }
+            .animation(.easeInOut(duration: 0.3), value: flashSucces)
         }
         }
     }
@@ -3703,14 +3709,14 @@ struct TopicExerciseView: View {
         confettis = true
         Task { try? await Task.sleep(nanoseconds: 2_600_000_000); confettis = false }
     }
-    // ⚡ À chaque exercice réussi dans la notion : toast coche à ressort + « Bravo ! » doré.
+    // 🎉 À chaque exercice réussi dans la notion : célébration plein écran façon Duolingo.
     private func verifierFlash() {
         let solved = exercises.filter { progress.records[$0.source + "|" + $0.identity]?.solved == true }.count
         let ancien = dernierSolvedLocal
         dernierSolvedLocal = solved
         guard ancien >= 0, solved > ancien else { return }
         flashSucces = true
-        Task { try? await Task.sleep(nanoseconds: 1_500_000_000); flashSucces = false }
+        Task { try? await Task.sleep(nanoseconds: 2_400_000_000); flashSucces = false }
     }
     private func load() async {
         defer { loading = false }
@@ -4125,32 +4131,82 @@ struct ConfettisView: View {
     }
 }
 
-// ✨ Toast de réussite : coche à ressort et « Bravo ! » doré brillant.
-struct ToastSucces: View {
+// 🎉 Célébration plein écran façon Duolingo/WeWard : fond assombri, gros cercle à coche
+// avec anneaux concentriques, étoiles scintillantes, confettis et titre doré brillant.
+struct PleinEcranSucces: View {
+    var titre: String = "Bravo !"
+    var sousTitre: String = "Exercice réussi"
+    var onFermer: (() -> Void)? = nil
+    @State private var entre = false
     @State private var coche = false
     @State private var brillance = false
     var body: some View {
-        HStack(spacing: 10) {
-            ZStack {
-                Circle().fill(Color(red: 0.16, green: 0.72, blue: 0.35)).frame(width: 30, height: 30)
-                Image(systemName: "checkmark").font(.system(size: 14, weight: .heavy)).foregroundStyle(.white)
-                    .scaleEffect(coche ? 1 : 0.1)
-                    .opacity(coche ? 1 : 0)
+        ZStack {
+            Rectangle().fill(.ultraThinMaterial).ignoresSafeArea()
+            LinearGradient(colors: [Color(red: 0.10, green: 0.60, blue: 0.32).opacity(0.26), Color(red: 0.95, green: 0.50, blue: 0.10).opacity(0.18)],
+                           startPoint: .top, endPoint: .bottom).ignoresSafeArea()
+            Color.black.opacity(0.22).ignoresSafeArea()
+            ConfettisView().allowsHitTesting(false)
+            VStack(spacing: 14) {
+                ZStack {
+                    AnneauPulse(delai: 0)
+                    AnneauPulse(delai: 0.5)
+                    AnneauPulse(delai: 1.0)
+                    Scintillement(texte: "✦", x: -84, y: -62, taille: 20, delai: 0.1)
+                    Scintillement(texte: "✦", x: 82, y: -70, taille: 15, delai: 0.55)
+                    Scintillement(texte: "✧", x: -72, y: 58, taille: 16, delai: 0.9)
+                    Scintillement(texte: "✦", x: 90, y: 52, taille: 22, delai: 1.3)
+                    Scintillement(texte: "✧", x: 0, y: -98, taille: 14, delai: 0.7)
+                    Circle().fill(Color(red: 0.16, green: 0.72, blue: 0.35)).frame(width: 126, height: 126)
+                        .shadow(color: Color(red: 0.16, green: 0.72, blue: 0.35).opacity(0.5), radius: 26, y: 6)
+                    Image(systemName: "checkmark").font(.system(size: 60, weight: .black)).foregroundStyle(.white)
+                        .scaleEffect(coche ? 1 : 0.15)
+                        .opacity(coche ? 1 : 0)
+                }
+                .frame(width: 130, height: 130)
+                Text(titre).font(.system(size: 44, weight: .heavy))
+                    .foregroundStyle(LinearGradient(colors: [Color(red: 1.0, green: 0.85, blue: 0.30), Color(red: 0.98, green: 0.55, blue: 0.10), Color(red: 1.0, green: 0.85, blue: 0.30)],
+                                                    startPoint: brillance ? .topLeading : .bottomTrailing,
+                                                    endPoint: brillance ? .bottomTrailing : .topLeading))
+                Text(sousTitre).font(.headline).foregroundStyle(.secondary)
             }
-            .scaleEffect(coche ? 1 : 0.4)
-            Text("Bravo !").font(.subheadline.bold())
-                .foregroundStyle(LinearGradient(colors: [Color(red: 0.98, green: 0.55, blue: 0.10), Color(red: 1.0, green: 0.85, blue: 0.30), Color(red: 0.98, green: 0.55, blue: 0.10)],
-                                                startPoint: brillance ? .topTrailing : .topLeading,
-                                                endPoint: brillance ? .bottomLeading : .bottomTrailing))
-            Text("Exercice réussi").font(.caption).foregroundStyle(.secondary)
+            .padding(.bottom, 60)
+            .scaleEffect(entre ? 1 : 0.6)
+            .opacity(entre ? 1 : 0)
         }
-        .padding(.horizontal, 16).padding(.vertical, 11)
-        .background(Capsule().fill(Color.primary.opacity(0.07)))
-        .overlay(Capsule().strokeBorder(Color(red: 0.16, green: 0.72, blue: 0.35).opacity(0.45), lineWidth: 1.5))
-        .shadow(color: Color(red: 0.16, green: 0.72, blue: 0.35).opacity(0.25), radius: 8, y: 3)
-        .animation(.spring(response: 0.35, dampingFraction: 0.55), value: coche)
+        .onTapGesture { onFermer?() }
+        .animation(.spring(response: 0.4, dampingFraction: 0.6), value: entre)
+        .animation(.spring(response: 0.35, dampingFraction: 0.5).delay(0.12), value: coche)
         .animation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true), value: brillance)
-        .onAppear { coche = true; brillance = true }
+        .onAppear { entre = true; coche = true; brillance = true }
+    }
+}
+
+// Un anneau qui s'étend en continu autour du cercle de réussite.
+private struct AnneauPulse: View {
+    let delai: Double
+    @State private var parti = false
+    var body: some View {
+        Circle().stroke(Color(red: 0.16, green: 0.72, blue: 0.35).opacity(0.65), lineWidth: 3)
+            .scaleEffect(parti ? 2.3 : 0.9)
+            .opacity(parti ? 0 : 0.75)
+            .animation(.easeOut(duration: 1.7).repeatForever(autoreverses: false).delay(delai), value: parti)
+            .onAppear { parti = true }
+    }
+}
+
+// Une étoile qui scintille en continu.
+private struct Scintillement: View {
+    let texte: String
+    let x: CGFloat, y: CGFloat, taille: CGFloat, delai: Double
+    @State private var vif = false
+    var body: some View {
+        Text(texte).font(.system(size: taille)).foregroundStyle(Color(red: 1.0, green: 0.78, blue: 0.25))
+            .scaleEffect(vif ? 1.25 : 0.4)
+            .opacity(vif ? 1 : 0.25)
+            .offset(x: x, y: y)
+            .animation(.easeInOut(duration: 0.85).repeatForever(autoreverses: true).delay(delai), value: vif)
+            .onAppear { vif = true }
     }
 }
 
