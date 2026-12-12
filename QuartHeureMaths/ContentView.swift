@@ -1166,21 +1166,14 @@ struct SettingsView: View {
                                         SheetHero(title: "À ta façon", subtitle: "Personnalise ton expérience sur cet appareil.", icon: "slider.horizontal.3")
                     Text("Thème").font(.title3.bold())
                     VStack(alignment: .leading, spacing: 14) {
-                        HStack(spacing: 16) {
-                            HStack(spacing: 12) {
-                                dotApparence("light", icone: "sun.max.fill")
-                                dotApparence("automatic", icone: "circle.lefthalf.filled")
-                                dotApparence("dark", icone: "moon.fill")
-                            }
-                            .padding(.horizontal, 18).padding(.vertical, 12)
-                            .background(SitePalette.indigo.opacity(0.10), in: Capsule())
+                        HStack(spacing: 14) {
+                            BasculeApparence(appearance: appearance)
                             Text(nomModeActuel).font(.subheadline.bold()).foregroundStyle(SitePalette.indigo)
+                                .padding(.horizontal, 13).padding(.vertical, 8)
+                                .background(SitePalette.indigo.opacity(0.10), in: Capsule())
                             Spacer(minLength: 0)
                         }
-                        Text("Trois positions : clair, automatique, sombre. Le point allumé montre le mode en cours.")
-                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }.padding(14).modifier(SiteCard())
-                    .animation(.spring(response: 0.38, dampingFraction: 0.55), value: appearance.selection)
                     Text("Couleur de l’app").font(.title3.bold())
                     VStack(alignment: .leading, spacing: 12) {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 80), spacing: 8)], spacing: 10) {
@@ -1273,32 +1266,79 @@ struct SettingsView: View {
             .sheet(item: $legalPage) { page in LegalInfoView(page: page).preferredColorScheme(appearance.scheme) }
         }.tint(SitePalette.indigo)
     }
-    // 🎚 Le mode actuel, écrit à côté du bouton dot matrix.
+    // 🎚 Le mode actuel, écrit à côté de l'interrupteur.
     private var nomModeActuel: String {
         switch appearance.selection { case "light": return "Clair"; case "dark": return "Sombre"; default: return "Automatique" }
     }
-    // Une position du sélecteur « dot matrix » : un point qui s'illumine quand il est actif.
-    private func dotApparence(_ value: String, icone: String) -> some View {
-        let actif = appearance.selection == value
-        return Button {
-            withAnimation(.spring(response: 0.38, dampingFraction: 0.55)) { appearance.select(value) }
-            if appearance.haptics { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
-        } label: {
+    // Interrupteur d'apparence : un pouce glisse entre trois positions et prend les couleurs du mode.
+    private struct BasculeApparence: View {
+        @ObservedObject var appearance: AppearanceController
+        private let segments: [(valeur: String, icone: String, label: String)] = [
+            ("light", "sun.max.fill", "Clair"),
+            ("automatic", "circle.lefthalf.filled", "Auto"),
+            ("dark", "moon.fill", "Sombre")
+        ]
+        private var index: Int {
+            switch appearance.selection { case "light": return 0; case "dark": return 2; default: return 1 }
+        }
+        var body: some View {
             ZStack {
-                Circle().fill(SitePalette.indigo.opacity(actif ? 0.18 : 0))
-                    .frame(width: 34, height: 34)
-                    .scaleEffect(actif ? 1 : 0.4)
-                Circle().fill(actif ? SitePalette.indigo : SitePalette.indigo.opacity(0.22))
-                    .frame(width: actif ? 24 : 9, height: actif ? 24 : 9)
-                if actif {
-                    Image(systemName: icone).font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
+                Capsule().fill(Color.primary.opacity(0.07))
+                Capsule().strokeBorder(Color.primary.opacity(0.10), lineWidth: 1)
+                Capsule().fill(pouce).frame(width: 82, height: 40)
+                    .overlay(etoiles)
+                    .shadow(color: reflet, radius: 6, y: 2)
+                    .offset(x: CGFloat(index - 1) * 88)
+                    .animation(.spring(response: 0.42, dampingFraction: 0.62), value: index)
+                HStack(spacing: 0) {
+                    ForEach(Array(segments.enumerated()), id: \.offset) { i, seg in
+                        Button {
+                            withAnimation(.spring(response: 0.42, dampingFraction: 0.62)) { appearance.select(seg.valeur) }
+                            if appearance.haptics { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: seg.icone).font(.system(size: 13, weight: .semibold)).foregroundStyle(couleurIcone(actif: i == index, valeur: seg.valeur))
+                                Text(seg.label).font(.system(size: 11, weight: .bold)).foregroundStyle(couleurTexte(actif: i == index, valeur: seg.valeur))
+                            }
+                            .frame(width: 88, height: 46).contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                            .accessibilityLabel(seg.valeur == "light" ? "Clair" : seg.valeur == "automatic" ? "Automatique" : "Sombre")
+                            .accessibilityAddTraits(i == index ? .isSelected : [])
+                            .accessibilityIdentifier("theme.\(seg.valeur)")
+                    }
                 }
+            }.frame(width: 264, height: 46)
+        }
+        // Le pouce : soleil doré pour clair, indigo pour automatique, nuit pour sombre.
+        private var pouce: LinearGradient {
+            switch index {
+            case 0: return LinearGradient(colors: [Color(red: 1.0, green: 0.99, blue: 0.95), Color(red: 0.99, green: 0.92, blue: 0.78)], startPoint: .top, endPoint: .bottom)
+            case 2: return LinearGradient(colors: [Color(red: 0.25, green: 0.28, blue: 0.42), Color(red: 0.13, green: 0.15, blue: 0.26)], startPoint: .top, endPoint: .bottom)
+            default: return LinearGradient(colors: [Color(red: 0.36, green: 0.35, blue: 0.92), Color(red: 0.24, green: 0.23, blue: 0.68)], startPoint: .top, endPoint: .bottom)
             }
-            .frame(width: 36, height: 36).contentShape(Rectangle())
-        }.buttonStyle(.plain)
-            .accessibilityLabel(value == "light" ? "Clair" : value == "automatic" ? "Automatique" : "Sombre")
-            .accessibilityAddTraits(actif ? .isSelected : [])
-            .accessibilityIdentifier("theme.\(value)")
+        }
+        private var reflet: Color {
+            switch index {
+            case 0: return Color(red: 0.98, green: 0.72, blue: 0.25).opacity(0.4)
+            case 2: return Color.black.opacity(0.35)
+            default: return Color(red: 0.30, green: 0.29, blue: 0.80).opacity(0.35)
+            }
+        }
+        @ViewBuilder private var etoiles: some View {
+            if index == 2 {
+                Circle().fill(Color.white.opacity(0.9)).frame(width: 2.5, height: 2.5).offset(x: -22, y: -9)
+                Circle().fill(Color.white.opacity(0.65)).frame(width: 2, height: 2).offset(x: 12, y: 9)
+                Circle().fill(Color.white.opacity(0.8)).frame(width: 1.6, height: 1.6).offset(x: 27, y: -5)
+            }
+        }
+        private func couleurIcone(actif: Bool, valeur: String) -> Color {
+            guard actif else { return Color.secondary }
+            return valeur == "light" ? Color(red: 0.98, green: 0.55, blue: 0.10) : Color.white
+        }
+        private func couleurTexte(actif: Bool, valeur: String) -> Color {
+            guard actif else { return Color.secondary }
+            return valeur == "light" ? Color(red: 0.42, green: 0.31, blue: 0.08) : Color.white
+        }
     }
     private func settingsRow(_ title: String, detail: String?, icon: String, external: Bool) -> some View {
         HStack(spacing: 12) {
