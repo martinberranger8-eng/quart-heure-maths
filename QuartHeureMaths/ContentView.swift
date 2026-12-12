@@ -904,6 +904,7 @@ struct HomeTabView: View {
                     }.padding()
                 } else if globalSearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     SiteHomeView(catalog: catalog)
+                        .refreshable { await catalog.reloadRemote() }
                 } else { SiteSearchView(catalog: catalog, query: globalSearch) }
             }
             .navigationTitle("Quart d’Heure Maths").navigationBarTitleDisplayMode(.inline)
@@ -939,6 +940,16 @@ struct SiteHomeView: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.scenePhase) private var scenePhase
     private var isDark: Bool { scheme == .dark }
+    // Salutation selon l'heure, comme un bonjour à l'arrivée.
+    private var salutation: String {
+        let heure = Calendar.current.component(.hour, from: Date())
+        switch heure {
+        case 5..<12: return "Bonjour ☀️"
+        case 12..<18: return "Bon après-midi 🌤"
+        case 18..<23: return "Bonsoir 🌙"
+        default: return "Il est tard 🦉"
+        }
+    }
     private var resumeChapter: Chapter? {
         guard let id = progress.lastChapterID else { return nil }
         return catalog.chapters.first { $0.id == id }
@@ -1012,6 +1023,7 @@ struct SiteHomeView: View {
                     .shadow(color: SitePalette.indigo.opacity(0.25), radius: 16, y: 8)
                     .accessibilityLabel("Logo Le Quart d’Heure Maths")
                 VStack(spacing: 6) {
+                    Text(salutation).font(.subheadline.weight(.semibold)).foregroundStyle(SitePalette.indigo.opacity(0.75))
                     Text("Le Quart d’Heure Maths").font(.system(.largeTitle, design: .rounded).weight(.heavy)).multilineTextAlignment(.center).foregroundStyle(SitePalette.indigo).fixedSize(horizontal: false, vertical: true)
                     Text("Vidéos courtes, exercices interactifs et progressifs, suivi de tes progrès.")
                         .font(.subheadline).multilineTextAlignment(.center).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -1996,6 +2008,7 @@ struct ChapterView: View {
                 }
                 if let cible = chapitreAutomatismes { NavigationLink { lienVersAutomatismes(cible) } label: { carteAutomatismes }.buttonStyle(.plain) }
                 if !estEntree && !poolFlash.isEmpty { NavigationLink { FlashSeriesView(titre: parts.title, pool: poolFlash) } label: { carteFlash }.buttonStyle(.plain) }
+                navigationChapitresVoisins
             }.frame(maxWidth: 760).padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 32)
         }.background(SiteBackground()).navigationTitle(parts.title).navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -2057,6 +2070,27 @@ struct ChapterView: View {
             poolFlash = flash
         }
         statsLoaded = true
+    }
+    // ⬅️➡️ Les chapitres voisins, pour avancer dans le niveau sans revenir en arrière.
+    @ViewBuilder private var navigationChapitresVoisins: some View {
+        if let rang = levelChapters.firstIndex(where: { $0.id == chapter.id }) {
+            HStack(spacing: 12) {
+                if rang > 0 {
+                    NavigationLink { ChapterView(chapter: levelChapters[rang - 1], exerciseFiles: exerciseFiles, levelChapters: levelChapters) } label: {
+                        HStack { Image(systemName: "chevron.left").font(.footnote.bold()); Text("Précédent").font(.subheadline.bold()) }
+                            .foregroundStyle(SitePalette.indigo).frame(maxWidth: .infinity).padding(13)
+                            .background(SitePalette.indigo.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }.buttonStyle(.plain)
+                }
+                if rang + 1 < levelChapters.count {
+                    NavigationLink { ChapterView(chapter: levelChapters[rang + 1], exerciseFiles: exerciseFiles, levelChapters: levelChapters) } label: {
+                        HStack { Text("Suivant").font(.subheadline.bold()); Image(systemName: "chevron.right").font(.footnote.bold()) }
+                            .foregroundStyle(.white).frame(maxWidth: .infinity).padding(13)
+                            .background(SitePalette.heroGradient(), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }.buttonStyle(.plain)
+                }
+            }
+        }
     }
     private func fichiersDuChapitre(_ c: Chapter) -> [ExerciseFile] {
         exerciseFiles.filter { $0.niveau == c.niveau && canonicalChapter($0.chapitre) == canonicalChapter(c.chapitre) }
@@ -3158,6 +3192,7 @@ struct LocalAttempt: Codable { var attempts: Int; var solved: Bool }
         favorites = Set(UserDefaults.standard.stringArray(forKey: "local.favorites.v1") ?? [])
         videosVues = Set(UserDefaults.standard.stringArray(forKey: "local.videos.v1") ?? [])
         annonceVueID = UserDefaults.standard.string(forKey: "local.annonce.vu")
+        streakJours = UserDefaults.standard.integer(forKey: "local.streak.n")
         lastChapterID = UserDefaults.standard.string(forKey: lastChapterKey)
         if let data = UserDefaults.standard.data(forKey: "local.progress.v1"),
            let value = try? JSONDecoder().decode([String: LocalAttempt].self, from: data) { records = value }
@@ -3173,12 +3208,33 @@ struct LocalAttempt: Codable { var attempts: Int; var solved: Bool }
         UserDefaults.standard.set(id, forKey: "local.annonce.vu")
     }
     @Published private(set) var annonceVueID: String?
+    @Published private(set) var streakJours: Int
     func record(key: String, correct: Bool) {
         var item = records[key] ?? LocalAttempt(attempts: 0, solved: false)
         item.attempts += 1; item.solved = item.solved || correct; records[key] = item
         if let data = try? JSONEncoder().encode(records) { UserDefaults.standard.set(data, forKey: self.key) }
+        actualiserStreak()
     }
-    func reset() { records = [:]; UserDefaults.standard.removeObject(forKey: key) }
+    // 🔥 Série de jours : un jour compte dès qu'un exercice est travaillé.
+    private func actualiserStreak() {
+        let formatteur = DateFormatter()
+        formatteur.dateFormat = "yyyy-MM-dd"
+        let aujourd = formatteur.string(from: Date())
+        let hier = formatteur.string(from: Calendar.current.date(byAdding: .day, value: -1, to: Date()) ?? Date())
+        let dernier = UserDefaults.standard.string(forKey: "local.streak.last")
+        guard dernier != aujourd else { return }
+        let total = (dernier == hier) ? UserDefaults.standard.integer(forKey: "local.streak.n") + 1 : 1
+        UserDefaults.standard.set(total, forKey: "local.streak.n")
+        UserDefaults.standard.set(aujourd, forKey: "local.streak.last")
+        streakJours = total
+    }
+    func reset() {
+        records = [:]
+        UserDefaults.standard.removeObject(forKey: key)
+        UserDefaults.standard.removeObject(forKey: "local.streak.n")
+        UserDefaults.standard.removeObject(forKey: "local.streak.last")
+        streakJours = 0
+    }
     func toggleFavorite(_ chapterID: String) {
         if favorites.contains(chapterID) { favorites.remove(chapterID) } else { favorites.insert(chapterID) }
         UserDefaults.standard.set(Array(favorites).sorted(), forKey: "local.favorites.v1")
@@ -3235,21 +3291,66 @@ struct MySpaceView: View {
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading).padding(18).modifier(SiteCard())
                     HStack { Text("Ma progression").font(.title3.bold()); Spacer(); SiteBadge(title: "Sur cet appareil", icon: "iphone") }
-                    HStack(spacing: 12) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
                         progressTile(value: "\(progress.solvedCount)", title: "Exercices réussis", icon: "checkmark.circle.fill")
                         progressTile(value: "\(progress.videosVues.count)", title: "Vidéos vues", icon: "play.rectangle.fill")
                         progressTile(value: "\(progress.attemptCount)", title: "Tentatives", icon: "pencil")
+                        progressTile(value: "\(progress.streakJours)", title: progress.streakJours > 1 ? "Jours d’affilée 🔥" : "Jour d’affilée 🔥", icon: "flame.fill")
                     }
                     Label("Ces résultats restent sur cet appareil ; ils ne sont pas synchronisés avec le site.", systemImage: "lock.shield")
                         .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(18).modifier(SiteCard())
+                    Text("À revoir").font(.title3.bold())
+                    if aRevoir.isEmpty {
+                        Label("Aucun exercice à revoir : continue comme ça !", systemImage: "sparkles")
+                            .font(.subheadline).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(18).modifier(SiteCard())
+                    } else {
+                        ForEach(Array(aRevoir.enumerated()), id: \.offset) { _, record in
+                            NavigationLink { NativeExerciseView(record: record) } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: "arrow.triangle.2.circlepath").foregroundStyle(Color(red: 0.72, green: 0.44, blue: 0.02))
+                                        .frame(width: 40, height: 40).background(Color(red: 0.98, green: 0.75, blue: 0.15).opacity(0.18), in: RoundedRectangle(cornerRadius: 12))
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(record.exercise.sousPartie.isEmpty ? "Exercice à revoir" : record.exercise.sousPartie).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(2)
+                                        if let file = fichier(record.source) {
+                                            Text(levelName(file.niveau) + " · " + chapterParts(file.chapitre).title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                        }
+                                    }
+                                    Spacer(minLength: 0)
+                                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Color(red: 0.72, green: 0.44, blue: 0.02))
+                                }.padding(15).modifier(SiteCard())
+                            }.buttonStyle(.plain)
+                        }
+                        Text("Les exercices déjà essayés sans succès, pour les retenter quand tu veux.").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4)
+                    }
                     Button("Effacer ma progression", role: .destructive) { confirm = true }.font(.subheadline.bold()).padding(.horizontal, 4)
                 }.frame(maxWidth: 700).padding(16).padding(.bottom, 24)
             }.background(SiteBackground())
             .navigationTitle("Mon espace").navigationBarTitleDisplayMode(.inline)
+            .onAppear { chargerARevoir() }
             .confirmationDialog("Effacer toute la progression sur cet appareil ?", isPresented: $confirm, titleVisibility: .visible) {
                 Button("Effacer", role: .destructive) { progress.reset() }
             }
         }.tint(SitePalette.indigo)
+    }
+    // Les exercices déjà tentés sans succès : reconstruits depuis la progression locale.
+    @State private var aRevoir: [ExerciseRecord] = []
+    private func chargerARevoir() {
+        var resultats: [ExerciseRecord] = []
+        for file in catalog.exerciseFiles {
+            guard let doc = CatalogStore.shared.decodedExercise(file.fichier) else { continue }
+            let keyCounts = Dictionary(doc.exercices.map { (exerciseKey($0), 1) }, uniquingKeysWith: +)
+            for (index, ex) in doc.exercices.enumerated() {
+                let key = exerciseKey(ex)
+                let identity = keyCounts[key, default: 0] > 1 ? "\(key)-\(index)" : key
+                if let etat = progress.records[file.fichier + "|" + identity], etat.attempts > 0, !etat.solved {
+                    resultats.append(ExerciseRecord(exercise: ex, source: file.fichier, identity: identity, alternatives: []))
+                }
+            }
+        }
+        aRevoir = Array(resultats.prefix(20))
+    }
+    private func fichier(_ source: String) -> ExerciseFile? {
+        catalog.exerciseFiles.first { $0.fichier == source }
     }
     private func progressTile(value: String, title: String, icon: String) -> some View {
         VStack(alignment: .leading, spacing: 10) {
