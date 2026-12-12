@@ -878,9 +878,31 @@ struct PastilleFlamme: View {
             }
         }
         .scaleEffect(pulse ? 1.12 : 1)
+        .scaleEffect(pop ? 1.18 : 1)
+        .overlay { ForEach(etincelles) { VueEtincelle(etincelle: $0) } }
         .animation(.spring(response: 0.32, dampingFraction: 0.5), value: pulse)
+        .animation(.spring(response: 0.3, dampingFraction: 0.5), value: pop)
         .animation(.easeOut(duration: 0.9), value: halo)
-        .onAppear { dernier = progress.streakJours }
+        .onAppear { dernier = progress.streakJours; dernierSolved = solvedTotal }
+        .onChange(of: solvedTotal) { nouveau in
+            let ancien = dernierSolved
+            dernierSolved = nouveau
+            guard ancien >= 0, nouveau > ancien else { return }
+            // ⚡ Effet « Click Spark » : une gerbe d'étincelles à chaque exercice réussi.
+            pop = true
+            let teintes: [Color] = [
+                Color(red: 0.98, green: 0.55, blue: 0.10), Color(red: 0.95, green: 0.45, blue: 0.15),
+                Color(red: 1.0, green: 0.78, blue: 0.25), Color(red: 0.93, green: 0.32, blue: 0.10)]
+            etincelles = (0..<12).map { i in
+                let angle = Double(i) / 12.0 * 2 * .pi + Double.random(in: -0.15...0.15)
+                let dist = CGFloat.random(in: 26...46)
+                return Etincelle(dx: CGFloat(cos(angle)) * dist, dy: CGFloat(sin(angle)) * dist,
+                                 taille: CGFloat.random(in: 5...9), couleur: teintes[i % teintes.count],
+                                 delai: Double.random(in: 0...0.12))
+            }
+            Task { try? await Task.sleep(nanoseconds: 1_200_000_000); etincelles = [] }
+            Task { try? await Task.sleep(nanoseconds: 380_000_000); pop = false }
+        }
         .onChange(of: progress.streakJours) { nouveau in
             let ancien = dernier
             dernier = nouveau
@@ -897,6 +919,29 @@ struct PastilleFlamme: View {
         .padding(.top, 4).padding(.trailing, 10)
         .accessibilityLabel("\(progress.streakJours) jours d’entraînement d’affilée")
         .accessibilityIdentifier("streak.badge")
+    }
+    // Le nombre total d'exercices réussis sur l'app : la flamme réagit à chaque nouveau succès.
+    private var solvedTotal: Int { progress.records.values.filter { $0.solved }.count }
+    @State private var pop = false
+    @State private var etincelles: [Etincelle] = []
+    @State private var dernierSolved = -1
+    // Une étincelle qui vole hors de la flamme.
+    private struct Etincelle: Identifiable {
+        let id = UUID()
+        let dx: CGFloat, dy: CGFloat, taille: CGFloat, couleur: Color, delai: Double
+    }
+    private struct VueEtincelle: View {
+        let etincelle: Etincelle
+        @State private var parti = false
+        var body: some View {
+            Capsule().fill(etincelle.couleur)
+                .frame(width: etincelle.taille, height: etincelle.taille * 0.5)
+                .scaleEffect(parti ? 0.15 : 1)
+                .offset(x: parti ? etincelle.dx : 0, y: parti ? etincelle.dy : 0)
+                .opacity(parti ? 0 : 1)
+                .onAppear { withAnimation(.easeOut(duration: 0.75).delay(etincelle.delai)) { parti = true } }
+                .allowsHitTesting(false)
+        }
     }
 }
 
@@ -3469,6 +3514,8 @@ struct TopicExerciseView: View {
     @State private var groupesAuto: [GroupeAutomatisme] = []
     @State private var confettis = false
     @State private var confettisJoue = false
+    @State private var flashSucces = false
+    @State private var dernierSolvedLocal = -1
     @State private var loading = true
     @State private var message: String?
     var body: some View {
@@ -3641,8 +3688,11 @@ struct TopicExerciseView: View {
         }.background(SiteBackground())
         .navigationTitle(topic).navigationBarTitleDisplayMode(.inline)
         .task { await load() }
-        .onReceive(progress.$records) { _ in verifierConfettis() }
-        .overlay(alignment: .top) { if confettis { ConfettisView().allowsHitTesting(false) } }
+        .onReceive(progress.$records) { _ in verifierConfettis(); verifierFlash() }
+        .overlay(alignment: .top) {
+            if confettis { ConfettisView().allowsHitTesting(false) }
+            if flashSucces { ToastSucces().allowsHitTesting(false).padding(.top, 10) }
+        }
         }
     }
     private func verifierConfettis() {
@@ -3652,6 +3702,15 @@ struct TopicExerciseView: View {
         confettisJoue = true
         confettis = true
         Task { try? await Task.sleep(nanoseconds: 2_600_000_000); confettis = false }
+    }
+    // ⚡ À chaque exercice réussi dans la notion : toast coche à ressort + « Bravo ! » doré.
+    private func verifierFlash() {
+        let solved = exercises.filter { progress.records[$0.source + "|" + $0.identity]?.solved == true }.count
+        let ancien = dernierSolvedLocal
+        dernierSolvedLocal = solved
+        guard ancien >= 0, solved > ancien else { return }
+        flashSucces = true
+        Task { try? await Task.sleep(nanoseconds: 1_500_000_000); flashSucces = false }
     }
     private func load() async {
         defer { loading = false }
@@ -4063,6 +4122,35 @@ struct ConfettisView: View {
                     .animation(.easeIn(duration: 1.5).delay(p.delai), value: tombe)
             }
         }.onAppear { tombe = true }
+    }
+}
+
+// ✨ Toast de réussite : coche à ressort et « Bravo ! » doré brillant.
+struct ToastSucces: View {
+    @State private var coche = false
+    @State private var brillance = false
+    var body: some View {
+        HStack(spacing: 10) {
+            ZStack {
+                Circle().fill(Color(red: 0.16, green: 0.72, blue: 0.35)).frame(width: 30, height: 30)
+                Image(systemName: "checkmark").font(.system(size: 14, weight: .heavy)).foregroundStyle(.white)
+                    .scaleEffect(coche ? 1 : 0.1)
+                    .opacity(coche ? 1 : 0)
+            }
+            .scaleEffect(coche ? 1 : 0.4)
+            Text("Bravo !").font(.subheadline.bold())
+                .foregroundStyle(LinearGradient(colors: [Color(red: 0.98, green: 0.55, blue: 0.10), Color(red: 1.0, green: 0.85, blue: 0.30), Color(red: 0.98, green: 0.55, blue: 0.10)],
+                                                startPoint: brillance ? .topTrailing : .topLeading,
+                                                endPoint: brillance ? .bottomLeading : .bottomTrailing))
+            Text("Exercice réussi").font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 11)
+        .background(Capsule().fill(Color.primary.opacity(0.07)))
+        .overlay(Capsule().strokeBorder(Color(red: 0.16, green: 0.72, blue: 0.35).opacity(0.45), lineWidth: 1.5))
+        .shadow(color: Color(red: 0.16, green: 0.72, blue: 0.35).opacity(0.25), radius: 8, y: 3)
+        .animation(.spring(response: 0.35, dampingFraction: 0.55), value: coche)
+        .animation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true), value: brillance)
+        .onAppear { coche = true; brillance = true }
     }
 }
 
