@@ -820,6 +820,7 @@ struct ThemedTabRoot<Content: View>: View {
 // Elle rebondit et s'entoure d'un halo à chaque fois que la série gagne un jour.
 struct PastilleFlamme: View {
     @EnvironmentObject private var progress: LocalProgress
+    @EnvironmentObject private var appearance: AppearanceController
     @State private var pulse = false
     @State private var halo = false
     @State private var dernier = -1
@@ -853,7 +854,7 @@ struct PastilleFlamme: View {
             guard nouveau > ancien, ancien >= 0 else { return }
             pulse = true
             halo = true
-            if progress.haptics { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+            if appearance.haptics { UINotificationFeedbackGenerator().notificationOccurred(.success) }
             Task {
                 try? await Task.sleep(nanoseconds: 1_100_000_000)
                 pulse = false
