@@ -2,6 +2,7 @@ import SwiftUI
 import WebKit
 import UIKit
 import UserNotifications
+import ImageIO
 
 // 🔔 Rappel quotidien : une notification douce, programmée localement sur l'appareil.
 enum RappelsQuotidiens {
@@ -4558,10 +4559,28 @@ func exerciseKey(_ exercise: Exercise) -> String {
     return String(format: "%08x", hash)
 }
 
+// Cache mémoire des illustrations : chaque image n'est décodée qu'une fois,
+// sous-échantillonnée et décodée immédiatement (plus de re-décodage au défilement).
+private let cacheImages: NSCache<NSString, UIImage> = {
+    let c = NSCache<NSString, UIImage>()
+    c.countLimit = 140
+    return c
+}()
+
 func courseImage(_ name: String) -> UIImage? {
-    guard name.range(of: "^[A-Za-z0-9_.-]+\\.png$", options: .regularExpression) != nil,
-          let url = Bundle.main.url(forResource: name, withExtension: nil, subdirectory: "Content/images") else { return nil }
-    return UIImage(contentsOfFile: url.path)
+    guard name.range(of: "^[A-Za-z0-9_.-]+\\.png$", options: .regularExpression) != nil else { return nil }
+    if let memo = cacheImages.object(forKey: name as NSString) { return memo }
+    guard let url = Bundle.main.url(forResource: name, withExtension: nil, subdirectory: "Content/images") else { return nil }
+    guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+    let options: [CFString: Any] = [
+        kCGImageSourceCreateThumbnailFromImageAlways: true,
+        kCGImageSourceCreateThumbnailWithTransform: true,
+        kCGImageSourceShouldCacheImmediately: true,
+        kCGImageSourceThumbnailMaxPixelSize: 1200]
+    guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+    let image = UIImage(cgImage: cg)
+    cacheImages.setObject(image, forKey: name as NSString)
+    return image
 }
 func supportedCourse(_ e: Exercise) -> Bool {
     guard e.type.lowercased() == "cours", e.figure.isEmpty else { return false }
