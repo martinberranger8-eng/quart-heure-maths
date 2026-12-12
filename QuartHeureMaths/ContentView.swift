@@ -523,6 +523,38 @@ struct AccentTheme: Identifiable {
                     heroTop: (59/255, 37/255, 16/255), heroBottom: (146/255, 92/255, 44/255)),
         AccentTheme(id: "ardoise", name: "Ardoise", light: (71/255, 85/255, 105/255), dark: (178/255, 190/255, 205/255),
                     heroTop: (21/255, 32/255, 43/255), heroBottom: (71/255, 85/255, 105/255)),
+        AccentTheme(id: "cyan", name: "Cyan", light: (8/255, 145/255, 178/255), dark: (165/255, 243/255, 252/255),
+                    heroTop: (12/255, 74/255, 110/255), heroBottom: (6/255, 182/255, 212/255)),
+        AccentTheme(id: "ciel", name: "Ciel", light: (12/255, 154/255, 214/255), dark: (186/255, 230/255, 253/255),
+                    heroTop: (3/255, 105/255, 161/255), heroBottom: (56/255, 189/255, 248/255)),
+        AccentTheme(id: "marine", name: "Marine", light: (30/255, 64/255, 175/255), dark: (147/255, 197/255, 253/255),
+                    heroTop: (16/255, 36/255, 90/255), heroBottom: (37/255, 99/255, 235/255)),
+        AccentTheme(id: "lavande", name: "Lavande", light: (139/255, 92/255, 246/255), dark: (221/255, 214/255, 254/255),
+                    heroTop: (55/255, 26/255, 116/255), heroBottom: (167/255, 139/255, 250/255)),
+        AccentTheme(id: "lilas", name: "Lilas", light: (140/255, 100/255, 225/255), dark: (226/255, 220/255, 255/255),
+                    heroTop: (60/255, 34/255, 125/255), heroBottom: (180/255, 146/255, 252/255)),
+        AccentTheme(id: "fuchsia", name: "Fuchsia", light: (192/255, 38/255, 211/255), dark: (240/255, 171/255, 252/255),
+                    heroTop: (86/255, 11/255, 105/255), heroBottom: (217/255, 70/255, 239/255)),
+        AccentTheme(id: "corail", name: "Corail", light: (244/255, 63/255, 94/255), dark: (253/255, 164/255, 175/255),
+                    heroTop: (136/255, 19/255, 55/255), heroBottom: (244/255, 63/255, 94/255)),
+        AccentTheme(id: "guimauve", name: "Guimauve", light: (219/255, 39/255, 119/255), dark: (251/255, 207/255, 232/255),
+                    heroTop: (131/255, 24/255, 67/255), heroBottom: (236/255, 72/255, 153/255)),
+        AccentTheme(id: "carmin", name: "Carmin", light: (153/255, 27/255, 27/255), dark: (252/255, 165/255, 165/255),
+                    heroTop: (75/255, 10/255, 10/255), heroBottom: (185/255, 28/255, 28/255)),
+        AccentTheme(id: "or", name: "Or", light: (217/255, 119/255, 6/255), dark: (252/255, 211/255, 77/255),
+                    heroTop: (69/255, 26/255, 3/255), heroBottom: (245/255, 158/255, 11/255)),
+        AccentTheme(id: "mandarine", name: "Mandarine", light: (234/255, 88/255, 12/255), dark: (253/255, 186/255, 116/255),
+                    heroTop: (91/255, 33/255, 4/255), heroBottom: (249/255, 115/255, 22/255)),
+        AccentTheme(id: "chocolat", name: "Chocolat", light: (124/255, 63/255, 32/255), dark: (214/255, 145/255, 96/255),
+                    heroTop: (36/255, 17/255, 6/255), heroBottom: (124/255, 63/255, 32/255)),
+        AccentTheme(id: "lime", name: "Lime", light: (77/255, 124/255, 15/255), dark: (190/255, 242/255, 100/255),
+                    heroTop: (26/255, 46/255, 5/255), heroBottom: (101/255, 163/255, 13/255)),
+        AccentTheme(id: "printemps", name: "Printemps", light: (16/255, 185/255, 129/255), dark: (167/255, 243/255, 208/255),
+                    heroTop: (6/255, 90/255, 62/255), heroBottom: (16/255, 185/255, 129/255)),
+        AccentTheme(id: "sauge", name: "Sauge", light: (74/255, 109/255, 76/255), dark: (183/255, 211/255, 186/255),
+                    heroTop: (35/255, 54/255, 38/255), heroBottom: (94/255, 138/255, 100/255)),
+        AccentTheme(id: "aubergine", name: "Aubergine", light: (113/255, 28/255, 99/255), dark: (226/255, 168/255, 200/255),
+                    heroTop: (47/255, 13/255, 42/255), heroBottom: (147/255, 51/255, 130/255)),
     ]
     static func theme(id: String) -> AccentTheme { all.first { $0.id == id } ?? all[0] }
     func color(dark: Bool) -> Color {
@@ -576,6 +608,14 @@ struct BackgroundPalette: Identifiable {
         BackgroundPalette(id: "peche", name: "Pêche", light: (255/255, 237/255, 226/255), dark: (38/255, 20/255, 12/255)),
         BackgroundPalette(id: "lavande", name: "Lavande", light: (228/255, 231/255, 250/255), dark: (14/255, 16/255, 44/255)),
         BackgroundPalette(id: "sable", name: "Sable", light: (250/255, 244/255, 227/255), dark: (34/255, 28/255, 14/255)),
+        BackgroundPalette(id: "fraise", name: "Fraise", light: (254/255, 226/255, 231/255), dark: (46/255, 14/255, 22/255)),
+        BackgroundPalette(id: "citron", name: "Citron", light: (254/255, 249/255, 195/255), dark: (43/255, 35/255, 8/255)),
+        BackgroundPalette(id: "kiwi", name: "Kiwi", light: (231/255, 250/255, 208/255), dark: (20/255, 40/255, 12/255)),
+        BackgroundPalette(id: "turquoise", name: "Turquoise", light: (204/255, 251/255, 241/255), dark: (8/255, 42/255, 38/255)),
+        BackgroundPalette(id: "nuit", name: "Nuit étoilée", light: (226/255, 232/255, 252/255), dark: (2/255, 6/255, 23/255)),
+        BackgroundPalette(id: "cacao", name: "Cacao", light: (247/255, 235/255, 225/255), dark: (30/255, 20/255, 14/255)),
+        BackgroundPalette(id: "argent", name: "Argent", light: (238/255, 242/255, 246/255), dark: (26/255, 30/255, 36/255)),
+        BackgroundPalette(id: "braise", name: "Braise", light: (254/255, 226/255, 213/255), dark: (52/255, 14/255, 8/255)),
     ]
     static func theme(id: String) -> BackgroundPalette { all.first { $0.id == id } ?? all[0] }
     var baseColor: Color { Color(red: light.0, green: light.1, blue: light.2) }
@@ -1113,7 +1153,7 @@ struct SettingsView: View {
                     }.padding(12).modifier(SiteCard())
                     Text("Couleur de l’app").font(.title3.bold())
                     VStack(alignment: .leading, spacing: 12) {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 10)], spacing: 12) {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 80), spacing: 8)], spacing: 10) {
                             ForEach(AccentTheme.all) { theme in accentSwatch(theme) }
                         }
                         Text("La couleur s’applique aux boutons, aux titres et aux cartes de toute l’app.")
