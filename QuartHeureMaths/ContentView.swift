@@ -933,12 +933,20 @@ enum SitePalette {
     })
 }
 
+// 🎲 Une notion tirée au hasard, ouverte en feuille depuis l'accueil.
+struct SurpriseCible: Identifiable {
+    let id = UUID()
+    let label: String
+    let file: ExerciseFile
+}
+
 struct SiteHomeView: View {
     @ObservedObject var catalog: Catalog
     @EnvironmentObject private var appearance: AppearanceController
     @EnvironmentObject private var progress: LocalProgress
     @Environment(\.colorScheme) private var scheme
     @Environment(\.scenePhase) private var scenePhase
+    @State private var surprise: SurpriseCible? = nil
     private var isDark: Bool { scheme == .dark }
     // Salutation selon l'heure, comme un bonjour à l'arrivée.
     private var salutation: String {
@@ -958,6 +966,7 @@ struct SiteHomeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: appearance.compactCards ? 18 : 26) {
                 hero
+                boutonSurprise
                 if let annonce = catalog.annonce, progress.annonceVueID != annonce.id { bandeauAnnonce(annonce) }
                 if let chapter = resumeChapter { resumeCard(chapter) }
                 levelGroup("Collège", subtitle: "Construis des bases solides", levels: Array(Level.all.prefix(4)), tint: SitePalette.violet)
@@ -966,6 +975,16 @@ struct SiteHomeView: View {
                     .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
             }.frame(maxWidth: 950).padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 32)
         }.background(SiteBackground())
+        .sheet(item: $surprise) { cible in
+            NavigationStack {
+                TopicExerciseView(topic: cible.label, files: [cible.file], videos: [])
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Fermer") { surprise = nil }
+                        }
+                    }
+            }
+        }
         .onChange(of: scenePhase) { phase in
             // À chaque retour dans l'application : le contenu suit le site en continu.
             if phase == .active { Task { await catalog.reloadRemote() } }
@@ -1035,6 +1054,30 @@ struct SiteHomeView: View {
                     .padding(.horizontal, 12).padding(.vertical, 8).modifier(GlassHero())
             }.padding(.vertical, 30).padding(.horizontal, 26)
         }.clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+    }
+    // 🎲 Carte « Surprise-moi » : une notion au hasard dans tout le site.
+    private var boutonSurprise: some View {
+        Button { tirerSurprise() } label: {
+            HStack(spacing: 14) {
+                Text("🎲").font(.system(size: 28))
+                    .frame(width: 50, height: 50).background(SitePalette.indigo.opacity(0.12), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Surprise-moi").font(.headline).foregroundStyle(.primary)
+                    Text("Une notion au hasard, dans tout le site").font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 2)
+                Image(systemName: "dice.fill").font(.headline).foregroundStyle(SitePalette.indigo)
+            }.padding(16).modifier(SiteCard())
+        }.buttonStyle(.plain)
+    }
+    private func tirerSurprise() {
+        let fichiers = catalog.exerciseFiles.filter { !estRemediation($0.chapitre) }.shuffled()
+        for file in fichiers where !file.sousParties.isEmpty {
+            if let label = file.sousParties.randomElement()?.label {
+                surprise = SurpriseCible(label: label, file: file)
+                return
+            }
+        }
     }
     private func resumeCard(_ chapter: Chapter) -> some View {
         NavigationLink { ChapterView(chapter: chapter, exerciseFiles: catalog.exerciseFiles) } label: {
@@ -1232,6 +1275,9 @@ struct SettingsView: View {
                     }.buttonStyle(.plain).padding(14).modifier(SiteCard())
                     ShareLink(item: URL(string: "https://martinberranger8-eng.github.io/quart-heure-maths-source/apps.json")!) {
                         settingsRow("Partager l’app", detail: "La source SideStore / AltStore", icon: "square.and.arrow.up", external: false)
+                    }.buttonStyle(.plain).padding(14).modifier(SiteCard())
+                    Link(destination: URL(string: "mailto:contact@lequartheuremaths.fr?subject=Retour%20sur%20l%E2%80%99application%20iOS")!) {
+                        settingsRow("Écrire un retour", detail: "Un bug, une idée, une remarque", icon: "envelope", external: true)
                     }.buttonStyle(.plain).padding(14).modifier(SiteCard())
                     Text("À propos").font(.title3.bold())
                     VStack(spacing: 0) {
@@ -1735,6 +1781,12 @@ struct LevelView: View {
         stats = result
     }
     private var videoTotal: Int { chapters.flatMap(\.sousParties).flatMap(\.videos).filter { youtubeID($0) != nil }.count }
+    // 🏁 Pourcentage de réussite du niveau, d'après la progression de l'appareil.
+    private var pourcentNiveau: Int {
+        let totals = stats.values.reduce(into: NotionCounts()) { t, c in t.available += c.available; t.solved += c.solved }
+        guard totals.available > 0 else { return 0 }
+        return Int((Double(totals.solved) / Double(totals.available) * 100).rounded())
+    }
     // Comme le site : le total d'exercices du niveau vient des fichiers publiés,
     // sans les fichiers « Remédiation ».
     private var exerciseTotal: Int? {
@@ -1766,6 +1818,10 @@ struct LevelView: View {
                         Label("\(exerciseTotal) exercices", systemImage: "pencil")
                     }
                 }.font(.caption.weight(.semibold)).foregroundStyle(Color.white.opacity(0.9)).padding(.top, 2)
+                if pourcentNiveau > 0 {
+                    Text("🏁 \(pourcentNiveau) % de réussite").font(.caption.bold())
+                        .padding(.horizontal, 11).padding(.vertical, 6).background(Color.white.opacity(0.2), in: Capsule()).foregroundStyle(.white)
+                }
             }.frame(maxWidth: .infinity, alignment: .leading).padding(22)
         }.clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
     }
@@ -1862,6 +1918,7 @@ struct ChapterView: View {
     // et index pour la recherche d'automatisme (chapitre « Mes automatismes »).
     @State private var nbAuto: [String: Int] = [:]
     @State private var poolFlash: [ExerciseRecord] = []
+    @State private var poolMarathon: [ExerciseRecord] = []
     @State private var indexAuto: [GroupeAutomatisme] = []
     @State private var rechercheAuto = ""
     private var estEntree: Bool { estChapitreEntree(chapter.chapitre) }
@@ -2008,6 +2065,7 @@ struct ChapterView: View {
                 }
                 if let cible = chapitreAutomatismes { NavigationLink { lienVersAutomatismes(cible) } label: { carteAutomatismes }.buttonStyle(.plain) }
                 if !estEntree && !poolFlash.isEmpty { NavigationLink { FlashSeriesView(titre: parts.title, pool: poolFlash) } label: { carteFlash }.buttonStyle(.plain) }
+                if !estEntree && poolMarathon.count >= 3 { NavigationLink { MarathonView(titre: parts.title, pool: poolMarathon) } label: { carteMarathon }.buttonStyle(.plain) }
                 navigationChapitresVoisins
             }.frame(maxWidth: 760).padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 32)
         }.background(SiteBackground()).navigationTitle(parts.title).navigationBarTitleDisplayMode(.inline)
@@ -2032,6 +2090,7 @@ struct ChapterView: View {
         var vusGroupes: [String: Set<String>] = [:]
         var vusIndex: [String: Int] = [:]
         var flash: [ExerciseRecord] = []
+        var marathon: [ExerciseRecord] = []
         var vusEnonce: Set<String> = []
         for file in matchingFiles {
             guard let doc = CatalogStore.shared.decodedExercise(file.fichier) else { continue }
@@ -2051,6 +2110,15 @@ struct ChapterView: View {
                     let key = exerciseKey(original)
                     let identity = keyCounts[key, default: 0] > 1 ? "\(key)-\(index)" : key
                     indexAuto[vusIndex[cleIndex]!].records.append(ExerciseRecord(exercise: original, source: file.fichier, identity: identity, alternatives: []))
+                } else if !estNotionAuto(original.sousPartie) {
+                    // Marathon : exercices jouables des paliers 1-2-3 du chapitre.
+                    let palierTexte = original.palier ?? "1"
+                    let palier = (palierTexte == "1" || palierTexte.isEmpty) ? 1 : (Int(palierTexte) ?? 1)
+                    if (1...3).contains(palier), supportedExercise(original) {
+                        let key = exerciseKey(original)
+                        let identity = keyCounts[key, default: 0] > 1 ? "\(key)-\(index)" : key
+                        marathon.append(ExerciseRecord(exercise: original, source: file.fichier, identity: identity, alternatives: []))
+                    }
                 } else if estNotionAuto(original.sousPartie), !vusEnonce.contains(original.enonce) {
                     vusEnonce.insert(original.enonce)
                     var alternatives: [Exercise] = []
@@ -2066,8 +2134,10 @@ struct ChapterView: View {
         if estEntree {
             nbAuto = vusGroupes.mapValues(\.count)
             poolFlash = []
+            poolMarathon = []
         } else {
             poolFlash = flash
+            poolMarathon = marathon
         }
         statsLoaded = true
     }
@@ -2111,6 +2181,19 @@ struct ChapterView: View {
             }
             Spacer(minLength: 2)
             Text("Lancer une série →").font(.subheadline.bold()).foregroundStyle(Color(red: 0.72, green: 0.44, blue: 0.02))
+        }.padding(17).modifier(SiteCard())
+    }
+    // 🏁 Carte « Marathon du chapitre ».
+    private var carteMarathon: some View {
+        HStack(spacing: 14) {
+            Text("🏁").font(.system(size: 30))
+                .frame(width: 54, height: 54).background(Color(red: 0.72, green: 0.44, blue: 0.02).opacity(0.14), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Marathon du chapitre").font(.headline).foregroundStyle(.primary)
+                Text("10 exercices mélangés sur tout le chapitre : jusqu'au bout du parcours !").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 2)
+            Text("C’est parti →").font(.subheadline.bold()).foregroundStyle(Color(red: 0.72, green: 0.44, blue: 0.02))
         }.padding(17).modifier(SiteCard())
     }
     // ⚡ Carte « Mes automatismes du chapitre », comme sur le site.
@@ -2761,6 +2844,52 @@ struct FlashSeriesView: View {
     }
 }
 
+// 🏁 Marathon d'un chapitre : 10 exercices mélangés, le score suit tes réussites enregistrées.
+struct MarathonView: View {
+    @EnvironmentObject private var appearance: AppearanceController
+    @EnvironmentObject private var progress: LocalProgress
+    let titre: String
+    let pool: [ExerciseRecord]
+    @State private var serie: [ExerciseRecord] = []
+    @State private var serieID = UUID()
+    private var reussis: Int { serie.filter { progress.records[$0.source + "|" + $0.identity]?.solved == true }.count }
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Label("MARATHON", systemImage: "flag.checkered").font(.caption.bold()).tracking(1).foregroundStyle(Color.white.opacity(0.85))
+                    Text("Jusqu’au bout !").font(.system(.title, design: .rounded).weight(.heavy)).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
+                    Text("10 exercices mélangés du chapitre « \(titre) ». Le score suit tes réussites enregistrées.").font(.subheadline).foregroundStyle(Color.white.opacity(0.85))
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(22)
+                    .background(SitePalette.heroGradient(), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                    .modifier(HeroDecor())
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text("Le parcours").font(.title3.bold())
+                        Spacer()
+                        SiteBadge(title: "\(reussis)/\(serie.count) réussi\(serie.count > 1 ? "s" : "")", icon: "checkmark.circle.fill")
+                    }
+                    ForEach(Array(serie.enumerated()), id: \.element.identity) { index, record in
+                        CarteQuestionTiree(record: record, numero: index + 1)
+                    }
+                    Button { tirer() } label: {
+                        Label("Nouveau marathon", systemImage: "arrow.triangle.2.circlepath")
+                            .font(.subheadline.bold()).frame(maxWidth: .infinity).padding(13)
+                            .background(SitePalette.indigo.opacity(0.1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }.buttonStyle(.plain)
+                }.padding(17).modifier(SiteCard())
+            }.frame(maxWidth: 760).padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 32)
+            .id(serieID)
+        }.background(SiteBackground())
+        .navigationTitle("Marathon").navigationBarTitleDisplayMode(.inline)
+        .onAppear { if serie.isEmpty { tirer() } }
+    }
+    private func tirer() {
+        serie = Array(pool.shuffled().prefix(min(10, pool.count)))
+        serieID = UUID()
+    }
+}
+
 // 🎯 Drill d'un automatisme : 5 questions tirées dans le groupe, nouvelle série sur demande,
 // cours retrouvé par sa Réf dans les fichiers du niveau (comme le site).
 struct AutomatismDrillView: View {
@@ -3322,6 +3451,23 @@ struct MySpaceView: View {
                         }
                         Text("Les exercices déjà essayés sans succès, pour les retenter quand tu veux.").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4)
                     }
+                    if !videosVuesListees.isEmpty {
+                        Text("Mes vidéos vues").font(.title3.bold())
+                        ForEach(videosVuesListees, id: \.id) { v in
+                            NavigationLink { VideoPlayerView(videoID: v.id) } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: "play.rectangle.fill").foregroundStyle(Color(red: 0.85, green: 0.22, blue: 0.27))
+                                        .frame(width: 40, height: 40).background(Color(red: 0.85, green: 0.22, blue: 0.27).opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(v.titre).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
+                                        Text(v.sousTitre).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                    }
+                                    Spacer(minLength: 0)
+                                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Color(red: 0.85, green: 0.22, blue: 0.27))
+                                }.padding(15).modifier(SiteCard())
+                            }.buttonStyle(.plain)
+                        }
+                    }
                     Button("Effacer ma progression", role: .destructive) { confirm = true }.font(.subheadline.bold()).padding(.horizontal, 4)
                 }.frame(maxWidth: 700).padding(16).padding(.bottom, 24)
             }.background(SiteBackground())
@@ -3334,6 +3480,7 @@ struct MySpaceView: View {
     }
     // Les exercices déjà tentés sans succès : reconstruits depuis la progression locale.
     @State private var aRevoir: [ExerciseRecord] = []
+    @State private var videosVuesListees: [(id: String, titre: String, sousTitre: String)] = []
     private func chargerARevoir() {
         var resultats: [ExerciseRecord] = []
         for file in catalog.exerciseFiles {
@@ -3348,6 +3495,17 @@ struct MySpaceView: View {
             }
         }
         aRevoir = Array(resultats.prefix(20))
+        var titres: [String: (String, String)] = [:]
+        for chapter in catalog.chapters {
+            for sp in chapter.sousParties {
+                for v in sp.videos {
+                    if let id = youtubeID(v) { titres[id] = (chapterParts(chapter.chapitre).title, sp.label) }
+                }
+            }
+        }
+        videosVuesListees = progress.videosVues.prefix(12).map { id in
+            (id, titres[id]?.0 ?? "Vidéo", titres[id]?.1 ?? "Regarder à nouveau")
+        }
     }
     private func fichier(_ source: String) -> ExerciseFile? {
         catalog.exerciseFiles.first { $0.fichier == source }
