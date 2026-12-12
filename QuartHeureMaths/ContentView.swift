@@ -1061,8 +1061,17 @@ struct BanqueDefis {
         var gv = Generateur(graine &+ 0x5DEECE66D)
         return liste[gr.entier(0, liste.count - 1)].genere(&gv)
     }
+    // Un littéral par niveau : le type-checker de Swift étouffe sur un dictionnaire géant.
     static let parNiveau: [String: [DefiProbleme]] = [
-        "6e": [
+        "6e": niveau6e,
+        "5e": niveau5e,
+        "4e": niveau4e,
+        "3e": niveau3e,
+        "2nd": niveau2nd,
+        "1ere": niveau1ere,
+        "Terminale": niveauTerminale,
+    ]
+    private static let niveau6e: [DefiProbleme] = [
             DefiProbleme { g in
                 let x = g.entier(4, 12), k = g.entier(3, 6), c = g.entier(3, 9)
                 return ("Le nombre mystère\n\nJe pense à un nombre. Quand je le multiplie par \(k), puis que j'ajoute \(c), j'obtiens \(k * x + c).\n\nQuel est ce nombre mystère ?", "\(x)", "Recommence en partant de la fin : soustrais \(c), puis divise par \(k).", "En partant de la fin : \(k * x + c) − \(c) = \(k * x + c - c), puis ÷ \(k) → \(x). Le nombre mystère est \(x).")
@@ -1094,8 +1103,8 @@ struct BanqueDefis {
                 let c = g.choix([6, 9, 12, 15])
                 return ("Carré et triangle\n\nUn carré de côté \(c) cm a exactement le même périmètre qu'un triangle équilatéral.\n\nQuel est le côté du triangle, en cm ?", "\(4 * c / 3)", "Périmètre du carré : \(4 * c) cm. Le triangle équilatéral a 3 côtés égaux.", "Périmètre du carré : \(c) × 4 = \(4 * c) cm. Chaque côté du triangle : \(4 * c) ÷ 3 = \(4 * c / 3) cm.")
             }
-        ],
-        "5e": [
+    ]
+    private static let niveau5e: [DefiProbleme] = [
             DefiProbleme { g in
                 let x = g.entier(4, 12), k = g.entier(2, 4), ss = g.entier(2, 6)
                 return ("Le nombre mystère, version corsée\n\nJe pense à un nombre. Je le multiplie par \(k), je soustrais \(ss), puis je double le résultat : j'obtiens \(2 * (k * x - ss)).\n\nQuel est ce nombre ?", "\(x)", "Part de la fin : \(2 * (k * x - ss)) ÷ 2 = \(k * x - ss), puis ajoute \(ss).", "\(2 * (k * x - ss)) ÷ 2 = \(k * x - ss) ; \(k * x - ss) + \(ss) = \(k * x) ; ÷ \(k) → \(x).")
@@ -1128,8 +1137,8 @@ struct BanqueDefis {
                 let t = g.choix([32, 40, 56, 72])
                 return ("L'argent du week-end\n\nJ'ai dépensé les trois quarts de mon argent, puis la moitié de ce qui restait. Il me reste \(t / 8) €.\n\nCombien d'argent avais-je au départ, en euros ?", "\(t)", "Après les trois quarts, il reste un quart. Après la moitié de ce quart, il reste un huitième du total.", "Il reste 1/4 × 1/2 = 1/8 du total : \(t / 8) × 8 = \(t) €.")
             }
-        ],
-        "4e": [
+    ]
+    private static let niveau4e: [DefiProbleme] = [
             DefiProbleme { g in
                 let choix = g.choix([(60, 2, 15, 135), (60, 3, 30, 195), (72, 2, 45, 189), (90, 2, 30, 195), (80, 3, 15, 260)])
                 let (v, h, m, d) = choix
@@ -1176,8 +1185,8 @@ struct BanqueDefis {
                 let (p, f) = duo
                 return ("Le père et le fils\n\nUn père a \(p) ans et son fils \(f) ans.\n\nDans combien d'années l'âge du père sera-t-il le double de celui du fils ?", "\(p - 2 * f)", "Écris \(p) + x = 2 × (\(f) + x), puis résous.", "\(p) + \(p - 2 * f) = \(2 * p - 2 * f) et 2 × (\(f) + \(p - 2 * f)) = \(2 * p - 2 * f) : le double est atteint dans \(p - 2 * f) ans.")
             }
-        ],
-        "3e": [
+    ]
+    private static let niveau3e: [DefiProbleme] = [
             DefiProbleme { g in
                 let duo = g.choix([(250, 180), (200, 150), (180, 210), (220, 140)])
                 let (c, t) = duo
@@ -1227,8 +1236,8 @@ struct BanqueDefis {
                 let (m1, m2) = duo
                 return ("Les notes du trimestre\n\nAu trimestre, Léa a eu 5 notes de \(m1)/20 et 3 notes de \(m2)/20.\n\nQuelle est sa moyenne générale (sur 20) ?", decFR((5 * Double(m1) + 3 * Double(m2)) / 8.0), "Additionne toutes les notes puis divise par le nombre total de notes.", "(5 × \(m1) + 3 × \(m2)) ÷ 8 = \(5 * m1 + 3 * m2) ÷ 8 = \(decFR((5 * Double(m1) + 3 * Double(m2)) / 8.0)).")
             }
-        ],
-        "2nd": [
+    ]
+    private static let niveau2nd: [DefiProbleme] = [
             DefiProbleme { g in
                 let a0 = g.choix([10, 20, 25, 50])
                 return ("Hausse puis baisse\n\nUn prix augmente de \(a0) %, puis baisse aussitôt de \(a0) %.\n\nAu total, de combien de pourcentages a-t-il baissé ? (réponds avec le nombre : pour 5 % réponds 5)", decFR(Double(a0 * a0) / 100.0), "Prends un prix de 100 € et applique les deux changements l'un après l'autre.", "Depuis 100 € : × \(decFR(1 + Double(a0) / 100)) puis × \(decFR(1 - Double(a0) / 100)) = \(decFR(1 - Double(a0 * a0) / 10000)) ; baisse de \(decFR(Double(a0 * a0) / 100.0)) %.")
@@ -1266,8 +1275,8 @@ struct BanqueDefis {
                 let (x1, y1, x2, y2, d0) = quad
                 return ("La distance\n\nA( \(x1) ; \(y1) ) et B( \(x2) ; \(y2) ) dans un repère orthonormé.\n\nQuelle est la distance AB ?", "\(d0)", "Théorème de Pythagore sur les différences de coordonnées.", "AB² = (\(x2) − (\(x1)))² + (\(y2) − (\(y1)))² = \(d0 * d0), donc AB = \(d0).")
             }
-        ],
-        "1ere": [
+    ]
+    private static let niveau1ere: [DefiProbleme] = [
             DefiProbleme { g in
                 let trio = g.choix([(100.0, 1.05, 20.0), (200.0, 1.1, 10.0), (150.0, 1.1, 15.0), (120.0, 1.05, 30.0)])
                 let (u0, r0, a0) = trio
@@ -1315,8 +1324,8 @@ struct BanqueDefis {
                 for i in 1...k0 { comb = comb * (n0 - k0 + i) / i }
                 return ("Lancer de pièce\n\nOn lance \(n0) fois une pièce équilibrée.\n\nQuelle est la probabilité d'obtenir exactement \(k0) fois pile ? (réponds avec un nombre décimal)", decFR(Double(comb) / Double(1 << n0)), "Il y a \(1 << n0) résultats possibles ; compte les combinaisons C(\(n0), \(k0)).", "C(\(n0), \(k0)) = \(comb) ; \(comb) ÷ \(1 << n0) = \(decFR(Double(comb) / Double(1 << n0))).")
             }
-        ],
-        "Terminale": [
+    ]
+    private static let niveauTerminale: [DefiProbleme] = [
             DefiProbleme { g in
                 let trio = g.choix([(2.0, 2.0, 3.0), (4.0, 2.0, 3.0), (5.0, 3.0, 1.0), (1.0, 3.0, 2.0)])
                 let (u0, r0, a0) = trio
@@ -1364,7 +1373,6 @@ struct BanqueDefis {
                 for i in 1...k0 { comb = comb * (n0 - k0 + i) / i }
                 return ("Schéma de Bernoulli\n\nOn répète \(n0) fois une expérience de Bernoulli de probabilité de succès p = 0,5.\n\nQuelle est la probabilité d'obtenir exactement \(k0) succès ? (décimal)", decFR(Double(comb) / Double(1 << n0)), "X suit la loi binomiale B(\(n0) ; 0,5) : P(X = \(k0)) = C(\(n0), \(k0)) × 0,5^\(n0).", "C(\(n0), \(k0)) = \(comb) ; \(comb) ÷ \(1 << n0) = \(decFR(Double(comb) / Double(1 << n0))).")
             }
-        ]
     ]
 }
 
