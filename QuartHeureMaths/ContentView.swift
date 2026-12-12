@@ -1165,13 +1165,9 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 20) {
                                         SheetHero(title: "À ta façon", subtitle: "Personnalise ton expérience sur cet appareil.", icon: "slider.horizontal.3")
                     Text("Thème").font(.title3.bold())
-                    VStack(spacing: 12) {
-                        BasculeApparence(appearance: appearance)
-                            .frame(maxWidth: .infinity)
-                        Text(nomModeActuel).font(.subheadline.bold()).foregroundStyle(SitePalette.indigo)
-                            .padding(.horizontal, 14).padding(.vertical, 8)
-                            .background(SitePalette.indigo.opacity(0.10), in: Capsule())
-                    }.padding(14).modifier(SiteCard())
+                    BasculeApparence(appearance: appearance)
+                        .frame(maxWidth: .infinity)
+                        .padding(14).modifier(SiteCard())
                     Text("Couleur de l’app").font(.title3.bold())
                     VStack(alignment: .leading, spacing: 12) {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 80), spacing: 8)], spacing: 10) {
@@ -1263,10 +1259,6 @@ struct SettingsView: View {
             .navigationTitle("Réglages").navigationBarTitleDisplayMode(.inline)
             .sheet(item: $legalPage) { page in LegalInfoView(page: page).preferredColorScheme(appearance.scheme) }
         }.tint(SitePalette.indigo)
-    }
-    // 🎚 Le mode actuel, écrit à côté de l'interrupteur.
-    private var nomModeActuel: String {
-        switch appearance.selection { case "light": return "Clair"; case "dark": return "Sombre"; default: return "Automatique" }
     }
     // Interrupteur d'apparence : un pouce glisse entre trois positions et prend les couleurs du mode.
     private struct BasculeApparence: View {
