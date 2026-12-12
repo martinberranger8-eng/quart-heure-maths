@@ -4137,9 +4137,9 @@ struct PleinEcranSucces: View {
             ConfettisView().allowsHitTesting(false)
             VStack(spacing: 14) {
                 ZStack {
-                    AnneauPulse(delai: 0)
-                    AnneauPulse(delai: 0.5)
-                    AnneauPulse(delai: 1.0)
+                    AnneauPulse(delai: 0, couleur: couleur)
+                    AnneauPulse(delai: 0.5, couleur: couleur)
+                    AnneauPulse(delai: 1.0, couleur: couleur)
                     Scintillement(texte: "✦", x: -84, y: -62, taille: 20, delai: 0.1)
                     Scintillement(texte: "✦", x: 82, y: -70, taille: 15, delai: 0.55)
                     Scintillement(texte: "✧", x: -72, y: 58, taille: 16, delai: 0.9)
@@ -4176,6 +4176,7 @@ struct PleinEcranSucces: View {
 // Un anneau qui s'étend en continu autour du cercle de réussite.
 private struct AnneauPulse: View {
     let delai: Double
+    let couleur: Color
     @State private var parti = false
     var body: some View {
         Circle().stroke(couleur.opacity(0.65), lineWidth: 3)
