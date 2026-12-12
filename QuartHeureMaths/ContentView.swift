@@ -805,6 +805,7 @@ struct IconOption: Identifiable {
 }
 struct ThemedTabRoot<Content: View>: View {
     @ObservedObject var appearance: AppearanceController
+    let progress: LocalProgress
     let content: Content
     var body: some View {
         let base = content.environmentObject(appearance).preferredColorScheme(appearance.scheme)
@@ -812,15 +813,15 @@ struct ThemedTabRoot<Content: View>: View {
             if let taille = appearance.dynamicTextSize { base.dynamicTypeSize(taille) }
             else { base }
         }
-        .overlay(alignment: .topTrailing) { PastilleFlamme() }
+        .overlay(alignment: .topTrailing) { PastilleFlamme(progress: progress, appearance: appearance) }
     }
 }
 
 // 🔥 La flamme des jours d'entraînement d'affilée, toujours visible en haut à droite.
 // Elle rebondit et s'entoure d'un halo à chaque fois que la série gagne un jour.
 struct PastilleFlamme: View {
-    @EnvironmentObject private var progress: LocalProgress
-    @EnvironmentObject private var appearance: AppearanceController
+    @ObservedObject var progress: LocalProgress
+    @ObservedObject var appearance: AppearanceController
     @State private var pulse = false
     @State private var halo = false
     @State private var dernier = -1
@@ -890,9 +891,9 @@ struct NativeMathTabShell: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UITabBarController {
         let controller = UITabBarController()
         controller.delegate = context.coordinator
-        let home = UIHostingController(rootView: AnyView(ThemedTabRoot(appearance: appearance, content: HomeTabView(catalog: catalog).environmentObject(progress))))
-        let space = UIHostingController(rootView: AnyView(ThemedTabRoot(appearance: appearance, content: MySpaceView(catalog: catalog).environmentObject(progress))))
-        let settings = UIHostingController(rootView: AnyView(ThemedTabRoot(appearance: appearance, content: SettingsView(catalog: catalog).environmentObject(progress))))
+        let home = UIHostingController(rootView: AnyView(ThemedTabRoot(appearance: appearance, progress: progress, content: HomeTabView(catalog: catalog).environmentObject(progress))))
+        let space = UIHostingController(rootView: AnyView(ThemedTabRoot(appearance: appearance, progress: progress, content: MySpaceView(catalog: catalog).environmentObject(progress))))
+        let settings = UIHostingController(rootView: AnyView(ThemedTabRoot(appearance: appearance, progress: progress, content: SettingsView(catalog: catalog).environmentObject(progress))))
         home.tabBarItem = UITabBarItem(title: "Accueil", image: UIImage(systemName: "house"), selectedImage: UIImage(systemName: "house.fill"))
         space.tabBarItem = UITabBarItem(title: "Mon espace", image: UIImage(systemName: "person.crop.circle"), selectedImage: UIImage(systemName: "person.crop.circle.fill"))
         settings.tabBarItem = UITabBarItem(title: "Réglages", image: UIImage(systemName: "gearshape"), selectedImage: UIImage(systemName: "gearshape.fill"))
