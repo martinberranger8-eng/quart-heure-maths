@@ -1,7 +1,7 @@
 {
-    "version": 1796841779,
+    "version": 1797010350,
     "videos": {
-        "maj": 1796671862,
+        "maj": 1797010350,
         "chapitres": [
             {
                 "niveau": "6e",
@@ -647,6 +647,108 @@
                 "sousParties": [
                     {
                         "label": "Additions et soustractions d’entiers",
+                        "lien": "",
+                        "videos": []
+                    }
+                ]
+            },
+            {
+                "niveau": "6e",
+                "section": "",
+                "chapitre": "Mes automatismes de 6e",
+                "sousParties": [
+                    {
+                        "label": "N1. Nombres entiers",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "N2. Fractions",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "N3. Nombres décimaux",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "N4. Opérations sur les nombres décimaux",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "N5. Fractions : comparaison et opérations",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "N6. Algèbre",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "G1. Distances et cercles",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "G2. Droites parallèles et perpendiculaires",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "G3. Angles",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "G4. Symétrie",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "G5. Construction de triangles",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "G6. Propriétés des triangles",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "G7. Espace",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "M1. Aires et périmètres",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "M2. Heures et durées",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "D1. Gestion de données",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "D2. Probabilités",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "D3. Proportionnalité",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "D4. Initiation à la pensée informatique",
                         "lien": "",
                         "videos": []
                     }
@@ -2085,6 +2187,88 @@
                 ]
             },
             {
+                "niveau": "4e",
+                "section": "",
+                "chapitre": "Mes automatismes de 4e",
+                "sousParties": [
+                    {
+                        "label": "N1. Opérations sur les nombres relatifs",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "N2. Divisibilité",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "N3. Fractions : comparaison et addition",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "N4. Fractions : multiplication et division",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "N5. Puissances",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "N6. Calcul littéral",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "N7. Équations",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "G1. Triangles et parallèles",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "G2. Théorème de Pythagore",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "G3. Cosinus",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "G4. Translations",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "G5. Pyramides et cônes",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "D1. Proportionnalité",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "D2. Statistiques",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "D3. Probabilités",
+                        "lien": "",
+                        "videos": []
+                    }
+                ]
+            },
+            {
                 "niveau": "2nd",
                 "section": "",
                 "chapitre": "N2. Calcul numérique et littéral",
@@ -2175,6 +2359,48 @@
                         "videos": [
                             "https://youtu.be/zOI59wzQbZ4"
                         ]
+                    }
+                ]
+            },
+            {
+                "niveau": "2nd",
+                "section": "",
+                "chapitre": "G1. Vecteurs",
+                "sousParties": [
+                    {
+                        "label": "Translation et vecteurs égaux",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "Somme de vecteurs et relation de Chasles",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "Produit d’un vecteur par un réel",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "Coordonnées d’un vecteur",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "Calculs avec les coordonnées",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "Colinéarité et déterminant",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "Résoudre des problèmes avec les vecteurs",
+                        "lien": "",
+                        "videos": []
                     }
                 ]
             },
@@ -3073,6 +3299,130 @@
                         "videos": []
                     }
                 ]
+            },
+            {
+                "niveau": "3e",
+                "section": "",
+                "chapitre": "Mes automatismes de 3e",
+                "sousParties": [
+                    {
+                        "label": "N1. Nombres et calculs",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "N2. Arithmétique",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "N3. Puissances",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "N4. Calcul littéral",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "N5. Équations",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "G1. Théorème de Thalès",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "G2. Homothétie et triangles semblables",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "G3. Rotation",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "G4. Trigonométrie",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "G5. Géométrie dans l’espace",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "D1. Notion de fonction",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "D2. Fonctions linéaires et affines",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "D3. Grandeurs composées",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "D4. Statistiques",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "D5. Probabilités",
+                        "lien": "",
+                        "videos": []
+                    }
+                ]
+            },
+            {
+                "niveau": "2nde",
+                "section": "",
+                "chapitre": "G1. Vecteurs",
+                "sousParties": [
+                    {
+                        "label": "Translation et vecteurs égaux",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "Somme de vecteurs et relation de Chasles",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "Produit d’un vecteur par un réel",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "Coordonnées d’un vecteur",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "Calculs avec les coordonnées",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "Colinéarité et déterminant",
+                        "lien": "",
+                        "videos": []
+                    },
+                    {
+                        "label": "Résoudre des problèmes avec les vecteurs",
+                        "lien": "",
+                        "videos": []
+                    }
+                ]
             }
         ]
     },
@@ -3251,6 +3601,54 @@
             ]
         },
         {
+            "fichier": "2nde-g1-vecteurs",
+            "niveau": "2nde",
+            "chapitre": "G1. Vecteurs",
+            "maj": 1797010299,
+            "nb": 43,
+            "nbCours": 28,
+            "nbPaliers": 43,
+            "nbAides": 43,
+            "nbR": 0,
+            "sousParties": [
+                {
+                    "label": "Translation et vecteurs égaux",
+                    "nb": 6,
+                    "cours": 6
+                },
+                {
+                    "label": "Somme de vecteurs et relation de Chasles",
+                    "nb": 7,
+                    "cours": 5
+                },
+                {
+                    "label": "Produit d’un vecteur par un réel",
+                    "nb": 6,
+                    "cours": 3
+                },
+                {
+                    "label": "Coordonnées d’un vecteur",
+                    "nb": 7,
+                    "cours": 4
+                },
+                {
+                    "label": "Calculs avec les coordonnées",
+                    "nb": 8,
+                    "cours": 4
+                },
+                {
+                    "label": "Colinéarité et déterminant",
+                    "nb": 6,
+                    "cours": 5
+                },
+                {
+                    "label": "Résoudre des problèmes avec les vecteurs",
+                    "nb": 3,
+                    "cours": 1
+                }
+            ]
+        },
+        {
             "fichier": "2nd-factorisation",
             "niveau": "2nd",
             "chapitre": "Factorisation",
@@ -3270,6 +3668,54 @@
                     "label": "Factoriser avec un facteur commun complexe",
                     "nb": 9,
                     "cours": 6
+                }
+            ]
+        },
+        {
+            "fichier": "2nd-g1-vecteurs",
+            "niveau": "2nd",
+            "chapitre": "G1. Vecteurs",
+            "maj": 1797010328,
+            "nb": 43,
+            "nbCours": 28,
+            "nbPaliers": 43,
+            "nbAides": 43,
+            "nbR": 0,
+            "sousParties": [
+                {
+                    "label": "Translation et vecteurs égaux",
+                    "nb": 6,
+                    "cours": 6
+                },
+                {
+                    "label": "Somme de vecteurs et relation de Chasles",
+                    "nb": 7,
+                    "cours": 5
+                },
+                {
+                    "label": "Produit d’un vecteur par un réel",
+                    "nb": 6,
+                    "cours": 3
+                },
+                {
+                    "label": "Coordonnées d’un vecteur",
+                    "nb": 7,
+                    "cours": 4
+                },
+                {
+                    "label": "Calculs avec les coordonnées",
+                    "nb": 8,
+                    "cours": 4
+                },
+                {
+                    "label": "Colinéarité et déterminant",
+                    "nb": 6,
+                    "cours": 5
+                },
+                {
+                    "label": "Résoudre des problèmes avec les vecteurs",
+                    "nb": 3,
+                    "cours": 1
                 }
             ]
         },
@@ -3867,6 +4313,94 @@
             ]
         },
         {
+            "fichier": "3e-mes-automatismes-de-3e",
+            "niveau": "3e",
+            "chapitre": "Mes automatismes de 3e",
+            "maj": 1796889361,
+            "nb": 420,
+            "nbCours": 0,
+            "nbPaliers": 420,
+            "nbAides": 420,
+            "nbR": 0,
+            "sousParties": [
+                {
+                    "label": "N1. Nombres et calculs",
+                    "nb": 63,
+                    "cours": 0
+                },
+                {
+                    "label": "N2. Arithmétique",
+                    "nb": 28,
+                    "cours": 0
+                },
+                {
+                    "label": "N3. Puissances",
+                    "nb": 30,
+                    "cours": 0
+                },
+                {
+                    "label": "N4. Calcul littéral",
+                    "nb": 49,
+                    "cours": 0
+                },
+                {
+                    "label": "N5. Équations",
+                    "nb": 25,
+                    "cours": 0
+                },
+                {
+                    "label": "G1. Théorème de Thalès",
+                    "nb": 21,
+                    "cours": 0
+                },
+                {
+                    "label": "G2. Homothétie et triangles semblables",
+                    "nb": 18,
+                    "cours": 0
+                },
+                {
+                    "label": "G3. Rotation",
+                    "nb": 25,
+                    "cours": 0
+                },
+                {
+                    "label": "G4. Trigonométrie",
+                    "nb": 22,
+                    "cours": 0
+                },
+                {
+                    "label": "G5. Géométrie dans l’espace",
+                    "nb": 35,
+                    "cours": 0
+                },
+                {
+                    "label": "D1. Notion de fonction",
+                    "nb": 19,
+                    "cours": 0
+                },
+                {
+                    "label": "D2. Fonctions linéaires et affines",
+                    "nb": 27,
+                    "cours": 0
+                },
+                {
+                    "label": "D3. Grandeurs composées",
+                    "nb": 22,
+                    "cours": 0
+                },
+                {
+                    "label": "D4. Statistiques",
+                    "nb": 19,
+                    "cours": 0
+                },
+                {
+                    "label": "D5. Probabilités",
+                    "nb": 17,
+                    "cours": 0
+                }
+            ]
+        },
+        {
             "fichier": "3e-n1-nombres-et-calculs",
             "niveau": "3e",
             "chapitre": "N1. Nombres et calculs",
@@ -4243,7 +4777,7 @@
             "fichier": "4e-g4-translations",
             "niveau": "4e",
             "chapitre": "G4. Translations",
-            "maj": 1796841779,
+            "maj": 1796892207,
             "nb": 27,
             "nbCours": 17,
             "nbPaliers": 27,
@@ -4312,6 +4846,94 @@
                     "label": "Utiliser les coordonnées",
                     "nb": 5,
                     "cours": 2
+                }
+            ]
+        },
+        {
+            "fichier": "4e-mes-automatismes-de-4e",
+            "niveau": "4e",
+            "chapitre": "Mes automatismes de 4e",
+            "maj": 1796889355,
+            "nb": 674,
+            "nbCours": 0,
+            "nbPaliers": 674,
+            "nbAides": 674,
+            "nbR": 0,
+            "sousParties": [
+                {
+                    "label": "N1. Opérations sur les nombres relatifs",
+                    "nb": 72,
+                    "cours": 0
+                },
+                {
+                    "label": "N2. Divisibilité",
+                    "nb": 50,
+                    "cours": 0
+                },
+                {
+                    "label": "N3. Fractions : comparaison et addition",
+                    "nb": 64,
+                    "cours": 0
+                },
+                {
+                    "label": "N4. Fractions : multiplication et division",
+                    "nb": 35,
+                    "cours": 0
+                },
+                {
+                    "label": "N5. Puissances",
+                    "nb": 30,
+                    "cours": 0
+                },
+                {
+                    "label": "N6. Calcul littéral",
+                    "nb": 106,
+                    "cours": 0
+                },
+                {
+                    "label": "N7. Équations",
+                    "nb": 22,
+                    "cours": 0
+                },
+                {
+                    "label": "G1. Triangles et parallèles",
+                    "nb": 44,
+                    "cours": 0
+                },
+                {
+                    "label": "G2. Théorème de Pythagore",
+                    "nb": 22,
+                    "cours": 0
+                },
+                {
+                    "label": "G3. Cosinus",
+                    "nb": 10,
+                    "cours": 0
+                },
+                {
+                    "label": "G4. Translations",
+                    "nb": 50,
+                    "cours": 0
+                },
+                {
+                    "label": "G5. Pyramides et cônes",
+                    "nb": 72,
+                    "cours": 0
+                },
+                {
+                    "label": "D1. Proportionnalité",
+                    "nb": 56,
+                    "cours": 0
+                },
+                {
+                    "label": "D2. Statistiques",
+                    "nb": 26,
+                    "cours": 0
+                },
+                {
+                    "label": "D3. Probabilités",
+                    "nb": 15,
+                    "cours": 0
                 }
             ]
         },
@@ -6176,6 +6798,114 @@
                     "label": "Découvrir différents types de calendriers",
                     "nb": 6,
                     "cours": 2
+                }
+            ]
+        },
+        {
+            "fichier": "6e-mes-automatismes-de-6e",
+            "niveau": "6e",
+            "chapitre": "Mes automatismes de 6e",
+            "maj": 1796889349,
+            "nb": 478,
+            "nbCours": 0,
+            "nbPaliers": 478,
+            "nbAides": 478,
+            "nbR": 0,
+            "sousParties": [
+                {
+                    "label": "N1. Nombres entiers",
+                    "nb": 70,
+                    "cours": 0
+                },
+                {
+                    "label": "N2. Fractions",
+                    "nb": 57,
+                    "cours": 0
+                },
+                {
+                    "label": "N3. Nombres décimaux",
+                    "nb": 32,
+                    "cours": 0
+                },
+                {
+                    "label": "N4. Opérations sur les nombres décimaux",
+                    "nb": 72,
+                    "cours": 0
+                },
+                {
+                    "label": "N5. Fractions : comparaison et opérations",
+                    "nb": 28,
+                    "cours": 0
+                },
+                {
+                    "label": "N6. Algèbre",
+                    "nb": 22,
+                    "cours": 0
+                },
+                {
+                    "label": "G1. Distances et cercles",
+                    "nb": 9,
+                    "cours": 0
+                },
+                {
+                    "label": "G2. Droites parallèles et perpendiculaires",
+                    "nb": 12,
+                    "cours": 0
+                },
+                {
+                    "label": "G3. Angles",
+                    "nb": 18,
+                    "cours": 0
+                },
+                {
+                    "label": "G4. Symétrie",
+                    "nb": 9,
+                    "cours": 0
+                },
+                {
+                    "label": "G5. Construction de triangles",
+                    "nb": 8,
+                    "cours": 0
+                },
+                {
+                    "label": "G6. Propriétés des triangles",
+                    "nb": 15,
+                    "cours": 0
+                },
+                {
+                    "label": "G7. Espace",
+                    "nb": 22,
+                    "cours": 0
+                },
+                {
+                    "label": "M1. Aires et périmètres",
+                    "nb": 30,
+                    "cours": 0
+                },
+                {
+                    "label": "M2. Heures et durées",
+                    "nb": 22,
+                    "cours": 0
+                },
+                {
+                    "label": "D1. Gestion de données",
+                    "nb": 9,
+                    "cours": 0
+                },
+                {
+                    "label": "D2. Probabilités",
+                    "nb": 11,
+                    "cours": 0
+                },
+                {
+                    "label": "D3. Proportionnalité",
+                    "nb": 27,
+                    "cours": 0
+                },
+                {
+                    "label": "D4. Initiation à la pensée informatique",
+                    "nb": 5,
+                    "cours": 0
                 }
             ]
         },
