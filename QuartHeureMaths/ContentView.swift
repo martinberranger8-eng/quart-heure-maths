@@ -61,6 +61,20 @@ func canonicalChapter(_ s: String) -> String {
     s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR"))
         .replacingOccurrences(of: "[^a-z0-9]+", with: "", options: .regularExpression)
 }
+
+// Notions « ⚡ Automatismes » / « Questions flash » : comptées à part, comme sur le site.
+func estNotionAuto(_ label: String) -> Bool {
+    label.range(of: "^\\s*(⚡\\s*)?(automatismes?\\b|questions flash)", options: [.regularExpression, .caseInsensitive]) != nil
+}
+// Fichiers « Remédiation – … » : le site public ne les montre pas dans les pages.
+func estRemediation(_ nom: String) -> Bool {
+    canonicalChapter(nom).hasPrefix("remediation")
+}
+// Comme le site, n'entrent pas dans les compteurs d'exercices : le cours pas à pas
+// (palier C), le renforcement (palier R) et les notions ⚡.
+func horsCompte(_ ex: Exercise) -> Bool {
+    ex.palier == "R" || ex.palier == "C" || estNotionAuto(ex.sousPartie)
+}
 struct Videos: Decodable { let chapitres: [Chapter] }
 struct Chapter: Decodable, Identifiable {
     let niveau: String
@@ -1683,19 +1697,6 @@ func completionEqual(_ actual: String, _ expected: String, fraction: Bool = fals
     }
     if let expectedNumber = plainNumber(expected) { return plainNumber(actual).map { abs($0 - expectedNumber) <= 1e-9 } ?? false }
     return actual.trimmingCharacters(in: .whitespacesAndNewlines).folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR")) == expected.trimmingCharacters(in: .whitespacesAndNewlines).folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR"))
-}
-// Notions « ⚡ Automatismes » / « Questions flash » : comptées à part, comme sur le site.
-func estNotionAuto(_ label: String) -> Bool {
-    label.range(of: "^\\s*(⚡\\s*)?(automatismes?\\b|questions flash)", options: [.regularExpression, .caseInsensitive]) != nil
-}
-// Fichiers « Remédiation – … » : le site public ne les montre pas dans les pages.
-func estRemediation(_ nom: String) -> Bool {
-    canonicalChapter(nom).hasPrefix("remediation")
-}
-// Comme le site, n'entrent pas dans les compteurs d'exercices : le cours pas à pas
-// (palier C), le renforcement (palier R) et les notions ⚡.
-func horsCompte(_ ex: Exercise) -> Bool {
-    ex.palier == "R" || ex.palier == "C" || estNotionAuto(ex.sousPartie)
 }
 // Comme sur le site : tout le contenu est affiché. Les exercices dont la saisie
 // n'a pas de sens sur l'écran (figures à tracer, console Python) restent lisibles
