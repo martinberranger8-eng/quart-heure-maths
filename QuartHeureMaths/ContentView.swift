@@ -656,7 +656,7 @@ struct IconOption: Identifiable {
     }
     // Ancien fond → (motif, couleur).
     private struct MigrationFond { let motif: String; let couleur: String }
-    static let migrationFond: [String: MigrationFond] = [
+    private static let migrationFond: [String: MigrationFond] = [
         "aurora": .init(motif: "degrade", couleur: "violette"),
         "plain": .init(motif: "uni", couleur: "neige"),
         "ocean": .init(motif: "degrade", couleur: "ocean"),
