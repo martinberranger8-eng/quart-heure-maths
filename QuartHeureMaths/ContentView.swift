@@ -15,6 +15,20 @@ struct ExerciseFile: Decodable {
 struct ExerciseTopic: Decodable { let label: String }
 struct ExerciseDocument: Decodable { let exercices: [Exercise] }
 struct ExerciseRecord { let exercise: Exercise; let source: String; let identity: String; let alternatives: [Exercise] }
+// Un automatisme : exercices d'un même titre dans un palier donné.
+struct GroupeAutomatisme {
+    let notion: String
+    let palier: Int
+    let titre: String
+    var records: [ExerciseRecord] = []
+}
+// Un cours retrouvé par Réf pour un automatisme.
+struct CoursTrouve {
+    let niveau: String
+    let notion: String
+    let fichier: String
+    let lignes: [Exercise]
+}
 struct ExerciseVariant: Decodable { let enonce, reponse, choix, aide, correction: String }
 struct Exercise: Decodable {
     let sousPartie, type, enonce, reponse, choix, correction, image, variables, figure, aide: String
@@ -76,6 +90,73 @@ func estRemediation(_ nom: String) -> Bool {
 // (palier C), le renforcement (palier R) et les notions ⚡.
 func horsCompte(_ ex: Exercise) -> Bool {
     ex.palier == "R" || ex.palier == "C" || estNotionAuto(ex.sousPartie)
+}
+// Chapitres « Mes automatismes de … » : les réflexes chapitre par chapitre, comme sur le site.
+func estChapitreEntree(_ titre: String) -> Bool {
+    titre.range(of: "^\\s*mes automatismes|automatismes?\\s*[-–:]\\s*en arrivant|à maîtriser en arrivant", options: [.regularExpression, .caseInsensitive]) != nil
+}
+// Titre d'un automatisme : première ligne de l'énoncé, sans la Réf de cours « [cours 3ac47404] ».
+func titreAuto(_ ex: Exercise) -> String {
+    guard let premiere = ex.enonce.components(separatedBy: "\n").first else { return "" }
+    guard let regex = try? NSRegularExpression(pattern: "\\s*\\[cours\\s+[0-9a-f]{8}\\]\\s*$", options: [.caseInsensitive]) else {
+        return premiere.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    let sans = regex.stringByReplacingMatches(in: premiere, range: NSRange(location: 0, length: (premiere as NSString).length), withTemplate: "")
+    return sans.trimmingCharacters(in: .whitespacesAndNewlines)
+}
+func refCoursAuto(_ ex: Exercise) -> String? {
+    guard let premiere = ex.enonce.components(separatedBy: "\n").first else { return nil }
+    let ns = premiere as NSString
+    guard let regex = try? NSRegularExpression(pattern: "\\[cours\\s+([0-9a-f]{8})\\]\\s*$", options: [.caseInsensitive]),
+          let m = regex.firstMatch(in: premiere, range: NSRange(location: 0, length: ns.length)),
+          m.range(at: 1).location != NSNotFound else { return nil }
+    return ns.substring(with: m.range(at: 1))
+}
+// Consigne d'un automatisme : l'énoncé sans sa première ligne (le titre).
+func consigneAuto(_ ex: Exercise) -> String {
+    let lignes = ex.enonce.components(separatedBy: "\n")
+    guard lignes.count > 1 else { return "" }
+    return lignes[1...].joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+}
+func titreAutomatismeAffiche(_ titre: String) -> String {
+    titre.hasPrefix("⭐") ? titre.dropFirst().trimmingCharacters(in: .whitespaces) + " ⭐" : titre
+}
+// Énoncé d'une question d'automatisme : sans sa première ligne (le titre), nombres déjà tirés.
+func avecConsigne(_ ex: Exercise) -> Exercise {
+    let consigne = consigneAuto(ex)
+    guard !consigne.isEmpty else { return ex }
+    return Exercise(sousPartie: ex.sousPartie, type: ex.type, enonce: consigne, reponse: ex.reponse, choix: ex.choix,
+                    correction: ex.correction, image: ex.image, variables: "", figure: ex.figure, aide: ex.aide,
+                    tolerance: ex.tolerance, ref: ex.ref, palier: ex.palier)
+}
+// Ordre des notions de « Mes automatismes » : N1, N1 bis, N2… puis G, D, P, A (comme le site).
+func rangAutoNotion(_ label: String) -> Int {
+    let ns = label as NSString
+    guard let regex = try? NSRegularExpression(pattern: "^\\s*([NGDPA])(\\d+)\\s*(bis)?", options: [.caseInsensitive]),
+          let m = regex.firstMatch(in: label, range: NSRange(location: 0, length: ns.length)) else { return 99999 }
+    let lettre = ns.substring(with: m.range(at: 1)).uppercased()
+    let numero = Int(ns.substring(with: m.range(at: 2))) ?? 0
+    let bis = m.range(at: 3).location != NSNotFound ? 5 : 0
+    let ordre = lettre.first.flatMap { "NGDPA".firstIndex(of: $0) }.map { "NGDPA".distance(from: "NGDPA".startIndex, to: $0) } ?? 5
+    return ordre * 1000 + numero * 10 + bis
+}
+// Libellé du niveau suivant (« Pour être prêt en 3e »).
+func libelleNiveauSuivant(_ id: String) -> String {
+    switch id {
+    case "6e": return "5e"
+    case "5e": return "4e"
+    case "4e": return "3e"
+    case "3e": return "2nde"
+    default: return "l’année suivante"
+    }
+}
+// Les trois colonnes d'automatismes d'un niveau, comme sur le site.
+func colonnesAutomatismes(_ niveau: String) -> [(palier: Int, icone: String, nom: String, petit: String)] {
+    return [
+        (1, "✅", "Avant la " + niveau, "Je dois maîtriser"),
+        (2, "🚀", "Programme de " + niveau, "Je consolide cette année"),
+        (3, "🎯", "Je maîtrise la " + niveau, "Pour être prêt en " + libelleNiveauSuivant(niveau))
+    ]
 }
 struct Videos: Decodable { let chapitres: [Chapter] }
 struct Chapter: Decodable, Identifiable {
@@ -211,6 +292,15 @@ struct RemoteManifest: Decodable {
     func siteData() -> Data? { data(forResource: "site", subdirectory: nil) }
     func exerciseData(_ fichier: String) -> Data? { data(forResource: fichier, subdirectory: "exercices") }
     func variantData(_ fichier: String) -> Data? { data(forResource: fichier, subdirectory: "variants") }
+    private var documentsDecodes: [String: ExerciseDocument] = [:]
+    // Décode et garde en mémoire un fichier d'exercices (les fichiers « Mes automatismes » font
+    // plusieurs Mo et sont relus pour chaque notion, la recherche et les séries).
+    func decodedExercise(_ fichier: String) -> ExerciseDocument? {
+        if let memo = documentsDecodes[fichier] { return memo }
+        guard let data = exerciseData(fichier), let doc = try? JSONDecoder().decode(ExerciseDocument.self, from: data) else { return nil }
+        documentsDecodes[fichier] = doc
+        return doc
+    }
 
     // Extras du site (annonce, documents) : lus du cache pour l'ouverture hors ligne.
     func loadCachedExtras() {
@@ -269,6 +359,7 @@ struct RemoteManifest: Decodable {
             if fm.fileExists(atPath: cacheRoot.path) { try fm.removeItem(at: cacheRoot) }
             try fm.moveItem(at: staging, to: cacheRoot)
             UserDefaults.standard.set(manifest.version, forKey: versionKey)
+            documentsDecodes = [:]
             contentVersion = manifest.version + " (distant)"
             return true
         } catch {
@@ -1198,8 +1289,7 @@ struct NotionCounts { var available = 0; var solved = 0; var attempted = 0
     var counts = NotionCounts()
     for file in files {
         guard file.fichier.range(of: "^[A-Za-z0-9_-]+$", options: .regularExpression) != nil,
-              let data = CatalogStore.shared.exerciseData(file.fichier),
-              let decoded = try? JSONDecoder().decode(ExerciseDocument.self, from: data) else { continue }
+              let decoded = CatalogStore.shared.decodedExercise(file.fichier) else { continue }
         let keyCounts = Dictionary(decoded.exercices.map { (exerciseKey($0), 1) }, uniquingKeysWith: +)
         for (index, original) in decoded.exercices.enumerated() {
             guard canonicalChapter(original.sousPartie) == canonicalChapter(topic), !horsCompte(original) else { continue }
@@ -1231,10 +1321,13 @@ struct LevelView: View {
     @State private var selectedSection: String? = nil
     private var sections: [String] {
         var seen = Set<String>()
-        return chapters.map(\.section).filter { seen.insert($0).inserted }
+        return cartesChapitres.map(\.section).filter { seen.insert($0).inserted }
     }
+    // 🎒 « Mes automatismes » : un bandeau d'entrée, pas une carte de chapitre (comme le site).
+    private var chapitreEntree: Chapter? { chapters.first { estChapitreEntree($0.chapitre) } }
+    private var cartesChapitres: [Chapter] { chapters.filter { !estChapitreEntree($0.chapitre) } }
     private var filtered: [Chapter] {
-        chapters.filter { chapter in
+        cartesChapitres.filter { chapter in
             (selectedSection == nil || chapter.section == selectedSection) &&
             (search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
              chapter.chapitre.localizedStandardContains(search) || chapter.section.localizedStandardContains(search) ||
@@ -1245,6 +1338,11 @@ struct LevelView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 levelHero
+                if let entree = chapitreEntree {
+                    NavigationLink { ChapterView(chapter: entree, exerciseFiles: exerciseFiles, levelChapters: chapters) } label: {
+                        bandeauEntree
+                    }.buttonStyle(.plain)
+                }
                 if chapters.isEmpty {
                     Text("Les cours de ce niveau arrivent progressivement.")
                         .frame(maxWidth: .infinity, alignment: .leading).padding(20).modifier(SiteCard())
@@ -1252,9 +1350,9 @@ struct LevelView: View {
                     searchField
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
-                            filterButton("Tous", section: nil, count: chapters.count)
+                            filterButton("Tous", section: nil, count: cartesChapitres.count)
                             ForEach(sections, id: \.self) { section in
-                                filterButton(section, section: section, count: chapters.filter { $0.section == section }.count)
+                                filterButton(section, section: section, count: cartesChapitres.filter { $0.section == section }.count)
                             }
                         }.padding(.vertical, 2)
                     }
@@ -1290,12 +1388,24 @@ struct LevelView: View {
         .navigationTitle(level.name).navigationBarTitleDisplayMode(.inline)
         .task { computeStats() }
     }
+    private var bandeauEntree: some View {
+        HStack(spacing: 14) {
+            Text("🎒").font(.system(size: 30))
+                .frame(width: 52, height: 52).background(SitePalette.indigo.opacity(0.14), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Mes automatismes de \(level.name)").font(.headline).foregroundStyle(.primary)
+                Text("Pour chaque chapitre : ce que je dois maîtriser et ce que je consolide cette année · questions flash").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 2)
+            Text("C’est parti →").font(.subheadline.bold()).foregroundStyle(SitePalette.indigo)
+        }.padding(17).modifier(SiteCard())
+    }
     private func files(for chapter: Chapter) -> [ExerciseFile] {
         exerciseFiles.filter { $0.niveau == chapter.niveau && canonicalChapter($0.chapitre) == canonicalChapter(chapter.chapitre) }
     }
     private func computeStats() {
         var result: [String: NotionCounts] = [:]
-        for chapter in chapters {
+        for chapter in chapters where !estChapitreEntree(chapter.chapitre) {
             var total = NotionCounts()
             for topic in chapter.sousParties {
                 let counts = notionCounts(topic: topic.label, files: files(for: chapter), progress: progress)
@@ -1429,6 +1539,36 @@ struct ChapterView: View {
     var levelChapters: [Chapter] = []
     @State private var notionStats: [String: NotionCounts] = [:]
     @State private var statsLoaded = false
+    // ⚡ Automatismes : nombre d'automatismes par notion, réserve de questions flash du chapitre
+    // et index pour la recherche d'automatisme (chapitre « Mes automatismes »).
+    @State private var nbAuto: [String: Int] = [:]
+    @State private var poolFlash: [ExerciseRecord] = []
+    @State private var indexAuto: [GroupeAutomatisme] = []
+    @State private var rechercheAuto = ""
+    private var estEntree: Bool { estChapitreEntree(chapter.chapitre) }
+    private var notionsVisibles: [Topic] {
+        let sps = chapter.sousParties.filter { !estNotionAuto($0.label) }
+        guard estEntree else { return sps }
+        return sps.enumerated().sorted { a, b in
+            let ra = rangAutoNotion(a.element.label), rb = rangAutoNotion(b.element.label)
+            return ra < rb || (ra == rb && a.offset < b.offset)
+        }.map { $0.element }
+    }
+    private var chapitreAutomatismes: (chapitre: Chapter, notion: Topic)? {
+        guard !estEntree, let entree = levelChapters.first(where: { estChapitreEntree($0.chapitre) }),
+              let notion = entree.sousParties.first(where: { canonicalChapter($0.label) == canonicalChapter(chapter.chapitre) }) else { return nil }
+        return (entree, notion)
+    }
+    private var resultatsRecherche: [GroupeAutomatisme] {
+        let mots = rechercheAuto.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR"))
+            .components(separatedBy: CharacterSet(charactersIn: " -,.;;:!'()«»\"?").union(.whitespacesAndNewlines))
+            .filter { !$0.isEmpty && ($0.count > 1 || $0.range(of: "[0-9]", options: .regularExpression) != nil) }
+        guard !mots.isEmpty else { return [] }
+        return indexAuto.filter { g in
+            let cible = (g.titre + " " + g.notion).folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR"))
+            return mots.allSatisfy { cible.contains($0) }
+        }
+    }
     private var matchingFiles: [ExerciseFile] {
         exerciseFiles.filter { $0.niveau == chapter.niveau && canonicalChapter($0.chapitre) == canonicalChapter(chapter.chapitre) }
     }
@@ -1457,13 +1597,14 @@ struct ChapterView: View {
                     }.foregroundStyle(Color.white.opacity(0.9))
                     Text(parts.title).font(.system(.largeTitle, design: .rounded).weight(.heavy)).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
                     Text(chapter.section + (positionLine.map { "  ·  " + $0 } ?? "")).font(.subheadline).foregroundStyle(Color.white.opacity(0.85))
-                    Label("\(chapter.sousParties.count) notions à découvrir", systemImage: "text.book.closed")
+                    Label("\(notionsVisibles.count) notions à découvrir", systemImage: "text.book.closed")
                         .font(.caption.weight(.semibold)).foregroundStyle(.white)
                         .padding(.horizontal, 12).padding(.vertical, 8).background(Color.white.opacity(0.16), in: Capsule())
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(22)
                     .background(SitePalette.heroGradient(), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
                     .modifier(HeroDecor())
                 progressCard
+                if estEntree { rechercheAutomatismes }
                 if !documentsDuChapitre.isEmpty {
                     HStack { Text("Les documents").font(.title3.bold()); Spacer(); SiteBadge(title: "\(documentsDuChapitre.count) document\(documentsDuChapitre.count > 1 ? "s" : "")", icon: "doc.text") }
                     VStack(alignment: .leading, spacing: 10) {
@@ -1488,12 +1629,12 @@ struct ChapterView: View {
                         Text("Choisis par où commencer").font(.subheadline).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Text("\(chapter.sousParties.count)").font(.caption.bold()).foregroundStyle(tint).padding(9).background(tint.opacity(0.12), in: Circle())
+                    Text("\(notionsVisibles.count)").font(.caption.bold()).foregroundStyle(tint).padding(9).background(tint.opacity(0.12), in: Circle())
                 }.padding(.horizontal, 3)
-                ForEach(Array(chapter.sousParties.enumerated()), id: \.offset) { index, topic in
+                ForEach(Array(notionsVisibles.enumerated()), id: \.offset) { index, topic in
                     VStack(alignment: .leading, spacing: 14) {
                         NavigationLink {
-                            TopicExerciseView(topic: topic.label, files: matchingFiles, videos: topic.videos.compactMap { youtubeID($0) }, liens: lireLiens(topic.lien))
+                            TopicExerciseView(topic: topic.label, files: matchingFiles, videos: topic.videos.compactMap { youtubeID($0) }, liens: lireLiens(topic.lien), niveauID: chapter.niveau, estEntree: estEntree, tousLesFichiers: exerciseFiles)
                         } label: {
                             HStack(alignment: .center, spacing: 14) {
                                 Text("\(index + 1)").font(.headline.bold()).foregroundStyle(Color(uiColor: .systemBackground))
@@ -1503,7 +1644,19 @@ struct ChapterView: View {
                                     Text(topic.label).font(.headline).foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true)
                                     let videosNotion = topic.videos.compactMap { youtubeID($0) }
                                     let vuesNotion = videosNotion.filter { progress.videosVues.contains($0) }.count
-                                    if let counts = notionStats[topic.label], counts.available > 0 {
+                                    if estEntree, let groupes = nbAuto[topic.label], groupes > 0 {
+                                        HStack(spacing: 6) {
+                                            if let counts = notionStats[topic.label], counts.available > 0 {
+                                                if counts.solved == counts.available { Text("🏆").font(.caption) }
+                                                else if counts.solved > 0 { Text("🏃").font(.caption) }
+                                                else if counts.attempted > 0 { Text("🌱").font(.caption) }
+                                            }
+                                            Text("✎ \(groupes) automatisme\(groupes > 1 ? "s" : "")").font(.caption).foregroundStyle(.secondary)
+                                            if let counts = notionStats[topic.label], counts.finished, counts.available > 0 {
+                                                Label("Tout réussi", systemImage: "checkmark.circle.fill").font(.caption.bold()).foregroundStyle(.green)
+                                            }
+                                        }
+                                    } else if let counts = notionStats[topic.label], counts.available > 0 {
                                         HStack(spacing: 6) {
                                             if counts.solved == counts.available {
                                                 Text("🏆").font(.caption)
@@ -1534,6 +1687,8 @@ struct ChapterView: View {
                         }.buttonStyle(.plain)
                     }.padding(17).modifier(SiteCard())
                 }
+                if let cible = chapitreAutomatismes { NavigationLink { lienVersAutomatismes(cible) } label: { carteAutomatismes }.buttonStyle(.plain) }
+                if !estEntree && !poolFlash.isEmpty { NavigationLink { FlashSeriesView(titre: parts.title, pool: poolFlash) } label: { carteFlash }.buttonStyle(.plain) }
             }.frame(maxWidth: 760).padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 32)
         }.background(SiteBackground()).navigationTitle(parts.title).navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -1549,10 +1704,119 @@ struct ChapterView: View {
         .task { loadStats() }
     }
     private func loadStats() {
-        for topic in chapter.sousParties where notionStats[topic.label] == nil {
+        for topic in notionsVisibles where notionStats[topic.label] == nil {
             notionStats[topic.label] = notionCounts(topic: topic.label, files: matchingFiles, progress: progress)
         }
+        // Un seul décodage des fichiers du chapitre : automatismes par notion,
+        // réserve de questions flash, index de recherche.
+        var vusGroupes: [String: Set<String>] = [:]
+        var vusIndex: [String: Int] = [:]
+        var flash: [ExerciseRecord] = []
+        var vusEnonce: Set<String> = []
+        for file in matchingFiles {
+            guard let doc = CatalogStore.shared.decodedExercise(file.fichier) else { continue }
+            let keyCounts = Dictionary(doc.exercices.map { (exerciseKey($0), 1) }, uniquingKeysWith: +)
+            for (index, original) in doc.exercices.enumerated() {
+                if estEntree {
+                    guard original.palier != "C", original.palier != "R", !estNotionAuto(original.sousPartie) else { continue }
+                    let palierTexte = original.palier ?? "1"
+                    let palier = (palierTexte == "1" || palierTexte.isEmpty) ? 1 : (Int(palierTexte) ?? 1)
+                    let titre = titreAuto(original)
+                    vusGroupes[original.sousPartie, default: []].insert("\(palier)|\(titre)")
+                    let cleIndex = "\(original.sousPartie)|\(palier)|\(titre)"
+                    if vusIndex[cleIndex] == nil {
+                        vusIndex[cleIndex] = indexAuto.count
+                        indexAuto.append(GroupeAutomatisme(notion: original.sousPartie, palier: palier, titre: titre, records: []))
+                    }
+                    let key = exerciseKey(original)
+                    let identity = keyCounts[key, default: 0] > 1 ? "\(key)-\(index)" : key
+                    indexAuto[vusIndex[cleIndex]!].records.append(ExerciseRecord(exercise: original, source: file.fichier, identity: identity, alternatives: []))
+                } else if estNotionAuto(original.sousPartie), !vusEnonce.contains(original.enonce) {
+                    vusEnonce.insert(original.enonce)
+                    var alternatives: [Exercise] = []
+                    if let variantData = CatalogStore.shared.variantData(file.fichier),
+                       let parsed = try? JSONDecoder().decode([String: [ExerciseVariant]].self, from: variantData),
+                       let liste = parsed[String(index)] { alternatives = liste.map { original.applying($0) } }
+                    let key = exerciseKey(original)
+                    let identity = keyCounts[key, default: 0] > 1 ? "\(key)-\(index)" : key
+                    flash.append(ExerciseRecord(exercise: original, source: file.fichier, identity: identity, alternatives: alternatives))
+                }
+            }
+        }
+        if estEntree {
+            nbAuto = vusGroupes.mapValues(\.count)
+            poolFlash = []
+        } else {
+            poolFlash = flash
+        }
         statsLoaded = true
+    }
+    private func fichiersDuChapitre(_ c: Chapter) -> [ExerciseFile] {
+        exerciseFiles.filter { $0.niveau == c.niveau && canonicalChapter($0.chapitre) == canonicalChapter(c.chapitre) }
+    }
+    private func lienVersAutomatismes(_ cible: (chapitre: Chapter, notion: Topic)) -> TopicExerciseView {
+        TopicExerciseView(topic: cible.notion.label, files: fichiersDuChapitre(cible.chapitre), videos: [], liens: [],
+                          niveauID: chapter.niveau, estEntree: true, tousLesFichiers: exerciseFiles)
+    }
+    // ⚡ Carte « Questions flash du chapitre », comme sur le site : une série de 5, nouvelle à chaque fois.
+    private var carteFlash: some View {
+        HStack(spacing: 14) {
+            Text("⚡").font(.system(size: 30))
+                .frame(width: 54, height: 54).background(Color(red: 0.98, green: 0.75, blue: 0.15).opacity(0.25), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Questions flash du chapitre").font(.headline).foregroundStyle(.primary)
+                Text("5 questions rapides mélangées sur tout le chapitre, pour réviser en 2 minutes.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text("Nouvelle série à chaque fois").font(.caption2.weight(.semibold)).foregroundStyle(Color(red: 0.72, green: 0.44, blue: 0.02))
+            }
+            Spacer(minLength: 2)
+            Text("Lancer une série →").font(.subheadline.bold()).foregroundStyle(Color(red: 0.72, green: 0.44, blue: 0.02))
+        }.padding(17).modifier(SiteCard())
+    }
+    // ⚡ Carte « Mes automatismes du chapitre », comme sur le site.
+    private var carteAutomatismes: some View {
+        HStack(spacing: 14) {
+            Text("⚡").font(.system(size: 30))
+                .frame(width: 54, height: 54).background(SitePalette.indigo.opacity(0.14), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Mes automatismes du chapitre").font(.headline).foregroundStyle(.primary)
+                Text("Les réflexes à avoir sur ce chapitre : ce que tu dois déjà savoir, le programme de l’année et ce qu’il faut maîtriser pour l’an prochain.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 2)
+            Text("Voir mes automatismes →").font(.subheadline.bold()).foregroundStyle(SitePalette.indigo)
+        }.padding(17).modifier(SiteCard())
+    }
+    // 🔎 Recherche d'automatisme dans « Mes automatismes » (tous les mots, sans accents ni majuscules).
+    private var rechercheAutomatismes: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label("Trouver un automatisme", systemImage: "magnifyingglass").font(.headline).foregroundStyle(SitePalette.indigo)
+            TextField("Fraction, Pythagore, pourcentage…", text: $rechercheAuto)
+                .textFieldStyle(.roundedBorder)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+            if !rechercheAuto.isEmpty {
+                let resultats = resultatsRecherche
+                if resultats.isEmpty {
+                    Text("Aucun automatisme ne contient ce mot. Essaie un autre mot.").font(.caption).foregroundStyle(.secondary)
+                } else {
+                    ForEach(Array(resultats.prefix(30).enumerated()), id: \.offset) { _, g in
+                        NavigationLink {
+                            AutomatismDrillView(titre: g.titre, palier: g.palier, niveauID: chapter.niveau, groupe: g.records, tousLesFichiers: exerciseFiles)
+                        } label: {
+                            HStack(spacing: 12) {
+                                Text(colonnesAutomatismes(chapter.niveau).first { $0.palier == g.palier }?.icone ?? "⚡").font(.headline)
+                                    .frame(width: 40, height: 40).background(SitePalette.indigo.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(titreAutomatismeAffiche(g.titre)).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                                    Text("\(g.notion) · \(colonnesAutomatismes(chapter.niveau).first { $0.palier == g.palier }?.nom ?? "")").font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(SitePalette.indigo)
+                            }.padding(14).modifier(SiteCard())
+                        }.buttonStyle(.plain)
+                    }
+                }
+            }
+        }.padding(17).modifier(SiteCard())
     }
     // "Ma progression dans ce chapitre", comme sur le site.
     @ViewBuilder private var progressCard: some View {
@@ -1765,8 +2029,14 @@ struct TopicExerciseView: View {
     let files: [ExerciseFile]
     var videos: [String] = []
     var liens: [SiteLink] = []
+    // « Mes automatismes » : niveau pour les colonnes ✅🚀🎯 et fichiers pour retrouver le cours par Réf.
+    var niveauID: String = ""
+    var estEntree: Bool = false
+    var tousLesFichiers: [ExerciseFile] = []
     @State private var exercises: [ExerciseRecord] = []
     @State private var courses: [ExerciseRecord] = []
+    // « Mes automatismes » : exercices groupés par palier et par titre d'automatisme.
+    @State private var groupesAuto: [GroupeAutomatisme] = []
     @State private var loading = true
     @State private var message: String?
     var body: some View {
@@ -1829,6 +2099,50 @@ struct TopicExerciseView: View {
                     if videos.isEmpty {
                         Label("La vidéo de cette notion arrive bientôt.", systemImage: "hourglass").font(.subheadline).frame(maxWidth: .infinity, alignment: .leading).padding(18).modifier(SiteCard())
                     }
+                } else if estEntree {
+                    // Comme le site : trois colonnes ✅ 🚀 🎯, un automatisme = une série de 5 questions.
+                    let colonnes = colonnesAutomatismes(niveauID)
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack { Text("Les automatismes").font(.title3.bold()); Spacer(); SiteBadge(title: "\(groupesAuto.count) automatisme\(groupesAuto.count > 1 ? "s" : "")", icon: "bolt.fill") }
+                        Text("Une série de 5 questions à chaque fois, avec des nombres qui changent : entraîne-toi jusqu'au réflexe.").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    if groupesAuto.isEmpty {
+                        Label("Les automatismes de cette notion arrivent bientôt.", systemImage: "hourglass").font(.subheadline).frame(maxWidth: .infinity, alignment: .leading).padding(18).modifier(SiteCard())
+                    }
+                    ForEach(Array(colonnes.enumerated()), id: \.offset) { _, colonne in
+                        let groupes = groupesAuto.filter { $0.palier == colonne.palier }
+                        if !groupes.isEmpty {
+                            VStack(alignment: .leading, spacing: 12) {
+                                HStack(spacing: 10) {
+                                    Text(colonne.icone).font(.title3)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(colonne.nom).font(.headline)
+                                        Text(colonne.petit).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Text("\(groupes.count)").font(.caption.bold()).foregroundStyle(SitePalette.indigo).padding(8).background(SitePalette.indigo.opacity(0.12), in: Circle())
+                                }
+                                ForEach(Array(groupes.enumerated()), id: \.offset) { _, groupe in
+                                    NavigationLink {
+                                        AutomatismDrillView(titre: groupe.titre, palier: colonne.palier, niveauID: niveauID, groupe: groupe.records, tousLesFichiers: tousLesFichiers)
+                                    } label: {
+                                        HStack(spacing: 13) {
+                                            Text(colonne.icone).font(.headline)
+                                                .frame(width: 44, height: 44).background(SitePalette.indigo.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
+                                            VStack(alignment: .leading, spacing: 4) {
+                                                Text(titreAutomatismeAffiche(groupe.titre)).font(.headline).foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true)
+                                                Text("\(groupe.records.count) question\(groupe.records.count > 1 ? "s" : "") · série de 5 à chaque fois").font(.caption).foregroundStyle(.secondary)
+                                            }
+                                            Spacer()
+                                            Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(SitePalette.indigo)
+                                        }.padding(16).modifier(SiteCard())
+                                    }.buttonStyle(.plain)
+                                }
+                            }.padding(17).modifier(SiteCard())
+                        }
+                    }
+                    Label("Progression enregistrée sur cet appareil, sans synchronisation avec le site.", systemImage: "iphone")
+                        .font(.footnote).foregroundStyle(.secondary)
                 } else {
                     let paliers: [(badge: String, titre: String, records: [ExerciseRecord])] = [
                         ("🌱", "Palier 1 · Je démarre", exercises.filter { $0.exercise.palier == "1" || $0.exercise.palier == nil || $0.exercise.palier == "" }),
@@ -1891,9 +2205,8 @@ struct TopicExerciseView: View {
         do {
             var found: [ExerciseRecord] = []
             for file in files {
-                guard file.fichier.range(of: "^[A-Za-z0-9_-]+$", options: .regularExpression) != nil,
-                      let data = CatalogStore.shared.exerciseData(file.fichier) else { throw URLError(.fileDoesNotExist) }
-                let decoded = try JSONDecoder().decode(ExerciseDocument.self, from: data)
+                guard file.fichier.range(of: "^[A-Za-z0-9_-]+$", options: .regularExpression) != nil else { throw URLError(.fileDoesNotExist) }
+                guard let decoded = CatalogStore.shared.decodedExercise(file.fichier) else { throw URLError(.fileDoesNotExist) }
                 var variants: [String: [ExerciseVariant]] = [:]
                 if let variantData = CatalogStore.shared.variantData(file.fichier),
                    let parsed = try? JSONDecoder().decode([String: [ExerciseVariant]].self, from: variantData) { variants = parsed }
@@ -1909,6 +2222,18 @@ struct TopicExerciseView: View {
             }
             exercises = found.filter { !supportedCourse($0.exercise) }
             courses = found.filter { supportedCourse($0.exercise) }
+            if estEntree {
+                // Comme le site : groupes par (palier, titre d'automatisme), hors cours et renforcement.
+                var index: [String: Int] = [:]
+                groupesAuto = []
+                for record in found where !supportedCourse(record.exercise) && record.exercise.palier != "R" && !estNotionAuto(record.exercise.sousPartie) {
+                    let palierTexte = record.exercise.palier ?? "1"
+                    let palier = (palierTexte == "1" || palierTexte.isEmpty) ? 1 : (Int(palierTexte) ?? 1)
+                    let cle = "\(palier)|\(titreAuto(record.exercise))"
+                    if let i = index[cle] { groupesAuto[i].records.append(record) }
+                    else { index[cle] = groupesAuto.count; groupesAuto.append(GroupeAutomatisme(notion: topic, palier: palier, titre: titreAuto(record.exercise), records: [record])) }
+                }
+            }
         } catch { message = "Impossible de charger les exercices inclus dans l’application." }
     }
 }
@@ -1981,6 +2306,233 @@ struct AnswerRow: View {
             .background(SitePalette.indigo.opacity(selected ? 0.14 : 0.045), in: RoundedRectangle(cornerRadius: 14))
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(SitePalette.indigo.opacity(selected ? 0.7 : 0.15), lineWidth: selected ? 2 : 1))
             .contentShape(RoundedRectangle(cornerRadius: 14))
+    }
+}
+
+// Carte d'une question tirée (série flash ou drill d'automatisme) : jouable, ou en consultation.
+struct CarteQuestionTiree: View {
+    @EnvironmentObject private var progress: LocalProgress
+    let record: ExerciseRecord
+    let numero: Int
+    // Automatisme : l'énoncé affiche la consigne sans sa ligne de titre. Questions flash : l'énoncé complet.
+    var sansTitre: Bool = false
+    private var affiche: Exercise {
+        let tire = record.alternatives.randomElement() ?? record.exercise.withVariables(tirerVariables(record.exercise.variables))
+        return sansTitre ? avecConsigne(tire) : tire
+    }
+    var body: some View {
+        if supportedExercise(record.exercise) {
+            NavigationLink { NativeExerciseView(record: ExerciseRecord(exercise: affiche, source: record.source, identity: record.identity, alternatives: [])) } label: {
+                let state = progress.records[record.source + "|" + record.identity]
+                HStack(spacing: 13) {
+                    Text("\(numero)").font(.headline.bold()).foregroundStyle(SitePalette.indigo)
+                        .frame(width: 44, height: 44).background(SitePalette.indigo.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Question \(numero)").font(.headline).foregroundStyle(.primary)
+                        Text(state?.solved == true ? "Réussie" : (state?.attempts ?? 0) > 0 ? "Déjà essayée" : "À découvrir")
+                            .font(.caption).foregroundStyle(state?.solved == true ? Color.green : Color.secondary)
+                    }
+                    Spacer()
+                    Image(systemName: state?.solved == true ? "checkmark.circle.fill" : "arrow.right")
+                        .foregroundStyle(state?.solved == true ? Color.green : SitePalette.indigo)
+                }.padding(16).modifier(SiteCard())
+            }.buttonStyle(.plain)
+        } else {
+            let tire = affiche
+            VStack(alignment: .leading, spacing: 12) {
+                SiteBadge(title: typeLabel(record.exercise.type), icon: "doc.text")
+                if !tire.image.isEmpty { CourseImageView(name: tire.image) }
+                MathOrTextView(text: tire.enonce)
+                if !record.exercise.correction.isEmpty {
+                    Divider()
+                    Label("La correction", systemImage: "checkmark.circle.fill").font(.subheadline.bold()).foregroundStyle(SitePalette.indigo)
+                    MathOrTextView(text: record.exercise.correction)
+                }
+                if !record.exercise.aide.isEmpty { MathOrTextView(text: record.exercise.aide, font: .subheadline) }
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(17).modifier(SiteCard())
+        }
+    }
+}
+
+// ⚡ Série de questions flash : 5 questions tirées dans la réserve du chapitre,
+// nouvelle série sur demande (comme le site).
+struct FlashSeriesView: View {
+    @EnvironmentObject private var appearance: AppearanceController
+    @EnvironmentObject private var progress: LocalProgress
+    let titre: String
+    let pool: [ExerciseRecord]
+    @State private var serie: [ExerciseRecord] = []
+    @State private var serieID = UUID()
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Label("QUESTIONS FLASH", systemImage: "bolt.fill").font(.caption.bold()).tracking(1).foregroundStyle(Color.white.opacity(0.85))
+                    Text("Réviser en 2 minutes").font(.system(.title, design: .rounded).weight(.heavy)).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
+                    Text("5 questions rapides mélangées sur le chapitre « \(titre) ». Une nouvelle série à chaque fois.").font(.subheadline).foregroundStyle(Color.white.opacity(0.85))
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(22)
+                    .background(SitePalette.heroGradient(), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                    .modifier(HeroDecor())
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text("La série").font(.title3.bold())
+                        Spacer()
+                        SiteBadge(title: "\(serie.count) question\(serie.count > 1 ? "s" : "")", icon: "bolt.fill")
+                    }
+                    ForEach(Array(serie.enumerated()), id: \.element.identity) { index, record in
+                        CarteQuestionTiree(record: record, numero: index + 1)
+                    }
+                    Button { tirer() } label: {
+                        Label("Nouvelle série de questions", systemImage: "arrow.triangle.2.circlepath")
+                            .font(.subheadline.bold()).frame(maxWidth: .infinity).padding(13)
+                            .background(SitePalette.indigo.opacity(0.1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }.buttonStyle(.plain)
+                }.padding(17).modifier(SiteCard())
+            }.frame(maxWidth: 760).padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 32)
+            .id(serieID)
+        }.background(SiteBackground())
+        .navigationTitle("Questions flash").navigationBarTitleDisplayMode(.inline)
+        .onAppear { if serie.isEmpty { tirer() } }
+    }
+    // Comme le site : 5 questions d'exercices différents (même consigne = même exercice), dans l'ordre du chapitre.
+    private func tirer() {
+        let melange = pool.shuffled()
+        var pris: [ExerciseRecord] = []
+        var vus: Set<String> = []
+        for record in melange where pris.count < 5 && !vus.contains(record.exercise.enonce) {
+            vus.insert(record.exercise.enonce); pris.append(record)
+        }
+        for record in melange where pris.count < 5 && !pris.contains(where: { $0.identity == record.identity }) {
+            pris.append(record)
+        }
+        let rang = pool.enumerated().reduce(into: [String: Int]()) { acc, paire in
+            let existant = acc[paire.element.identity] ?? 9999
+            acc[paire.element.identity] = min(existant, paire.offset)
+        }
+        pris.sort { (rang[$0.identity] ?? 9999) < (rang[$1.identity] ?? 9999) }
+        serie = pris
+        serieID = UUID()
+    }
+}
+
+// 🎯 Drill d'un automatisme : 5 questions tirées dans le groupe, nouvelle série sur demande,
+// cours retrouvé par sa Réf dans les fichiers du niveau (comme le site).
+struct AutomatismDrillView: View {
+    @EnvironmentObject private var appearance: AppearanceController
+    @EnvironmentObject private var progress: LocalProgress
+    let titre: String
+    let palier: Int
+    let niveauID: String
+    let groupe: [ExerciseRecord]
+    let tousLesFichiers: [ExerciseFile]
+    @State private var serie: [ExerciseRecord] = []
+    @State private var serieID = UUID()
+    @State private var coursOuvert = false
+    @State private var coursCharge = false
+    @State private var coursTrouve: CoursTrouve? = nil
+    private var colonne: (palier: Int, icone: String, nom: String, petit: String) {
+        let colonnes = colonnesAutomatismes(niveauID)
+        return colonnes.first { $0.palier == palier } ?? colonnes[0]
+    }
+    private var ref: String? { groupe.first.flatMap { refCoursAuto($0.exercise) } }
+    private var rappel: String { groupe.first?.exercise.aide ?? "" }
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Label("AUTOMATISME", systemImage: "bolt.fill").font(.caption.bold()).tracking(1).foregroundStyle(Color.white.opacity(0.85))
+                    Text(colonne.icone + "  " + titreAutomatismeAffiche(titre)).font(.system(.title, design: .rounded).weight(.heavy)).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
+                    Text("\(colonne.nom) · \(colonne.petit)").font(.subheadline).foregroundStyle(Color.white.opacity(0.85))
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(22)
+                    .background(SitePalette.heroGradient(), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                    .modifier(HeroDecor())
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text("La série").font(.title3.bold())
+                        Spacer()
+                        SiteBadge(title: "\(serie.count) question\(serie.count > 1 ? "s" : "")", icon: "bolt.fill")
+                    }
+                    if ref != nil || !rappel.isEmpty {
+                        Button { ouvrirCours() } label: {
+                            Label(ref != nil ? "Revoir le cours" : "Rappel", systemImage: "book.fill")
+                                .font(.subheadline.bold()).padding(10)
+                                .background(SitePalette.indigo.opacity(0.1), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }.buttonStyle(.plain)
+                        if coursOuvert { panneauCours }
+                    }
+                    ForEach(Array(serie.enumerated()), id: \.element.identity) { index, record in
+                        CarteQuestionTiree(record: record, numero: index + 1, sansTitre: true)
+                    }
+                    Button { tirer() } label: {
+                        Label("5 autres questions", systemImage: "arrow.triangle.2.circlepath")
+                            .font(.subheadline.bold()).frame(maxWidth: .infinity).padding(13)
+                            .background(SitePalette.indigo.opacity(0.1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }.buttonStyle(.plain)
+                }.padding(17).modifier(SiteCard())
+            }.frame(maxWidth: 760).padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 32)
+            .id(serieID)
+        }.background(SiteBackground())
+        .navigationTitle("Automatisme").navigationBarTitleDisplayMode(.inline)
+        .onAppear { if serie.isEmpty { tirer() } }
+    }
+    // Comme le site : 5 questions ; si le groupe en a moins, on complète avec celles à nombres aléatoires.
+    private func tirer() {
+        let melange = groupe.shuffled()
+        var pris = Array(melange.prefix(5))
+        let avecVariables = melange.filter { !$0.exercise.variables.isEmpty }
+        if pris.count < 5, !avecVariables.isEmpty {
+            for k in 0..<(5 - pris.count) { pris.append(avecVariables[k % avecVariables.count]) }
+        }
+        let rang = groupe.enumerated().reduce(into: [String: Int]()) { acc, paire in
+            let existant = acc[paire.element.identity] ?? 9999
+            acc[paire.element.identity] = min(existant, paire.offset)
+        }
+        pris.sort { (rang[$0.identity] ?? 9999) < (rang[$1.identity] ?? 9999) }
+        serie = pris
+        serieID = UUID()
+    }
+    private func ouvrirCours() {
+        if !coursCharge { chargerCours(); coursCharge = true }
+        coursOuvert.toggle()
+    }
+    // Comme le site : le cours pas à pas est retrouvé par sa Réf, dans tous les fichiers du site
+    // (un automatisme de 4e peut renvoyer au cours de 6e ou de 5e).
+    private func chargerCours() {
+        guard let ref else { return }
+        for file in tousLesFichiers {
+            guard let doc = CatalogStore.shared.decodedExercise(file.fichier),
+                  doc.exercices.contains(where: { $0.ref == ref }) else { continue }
+            let lignes = doc.exercices.filter { $0.palier == "C" }
+            if !lignes.isEmpty { coursTrouve = CoursTrouve(niveau: file.niveau, notion: lignes.first?.sousPartie ?? "", fichier: file.fichier, lignes: lignes) }
+            break
+        }
+    }
+    @ViewBuilder private var panneauCours: some View {
+        if let cours = coursTrouve {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Cours de \(levelName(cours.niveau)) · \(cours.notion)").font(.subheadline.bold()).foregroundStyle(SitePalette.indigo)
+                ForEach(Array(cours.lignes.enumerated()), id: \.offset) { _, ligne in
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(courseBlocks(ligne.enonce)) { block in
+                            if block.kind == "retenir" { Label("À retenir", systemImage: "star.fill").font(.subheadline.bold()).foregroundStyle(SitePalette.indigo) }
+                            if block.kind == "exemple" { Label("Exemple", systemImage: "pencil.line").font(.subheadline.bold()).foregroundStyle(SitePalette.indigo) }
+                            CourseText(text: block.text)
+                        }
+                        if !ligne.image.isEmpty { CourseImageView(name: ligne.image) }
+                    }.padding(13).background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                }
+                NavigationLink {
+                    TopicExerciseView(topic: cours.notion, files: tousLesFichiers.filter { $0.fichier == cours.fichier }, videos: [], liens: [], niveauID: cours.niveau)
+                } label: {
+                    Text("Voir toute la notion →").font(.subheadline.bold()).foregroundStyle(SitePalette.indigo)
+                }.buttonStyle(.plain)
+            }
+        } else if !rappel.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Label("Rappel", systemImage: "book.fill").font(.subheadline.bold()).foregroundStyle(SitePalette.indigo)
+                MathOrTextView(text: rappel)
+            }
+        }
     }
 }
 
