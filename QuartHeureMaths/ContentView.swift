@@ -436,15 +436,25 @@ struct RemoteManifest: Decodable {
             let site = try await download("site.json")
             _ = try JSONDecoder().decode(SiteData.self, from: site)
             try site.write(to: staging.appendingPathComponent("site.json"))
-            for id in manifest.exercices {
-                let data = try await download("exercices/\(id).json")
-                _ = try JSONDecoder().decode(ExerciseDocument.self, from: data)
-                try data.write(to: staging.appendingPathComponent("exercices").appendingPathComponent(id + ".json"))
+            // Téléchargements en parallèle (URLSession limite les connexions simultanées) :
+            // la mise à jour du catalogue est bien plus rapide qu'en séquentiel.
+            let telechargements: [(String, Data)] = try await withThrowingTaskGroup(of: (String, Data).self) { groupe in
+                for id in manifest.exercices { groupe.addTask { ("ex:\(id)", try await self.download("exercices/\(id).json")) } }
+                for id in manifest.variants { groupe.addTask { ("va:\(id)", try await self.download("variants/\(id).json")) } }
+                var resultats: [(String, Data)] = []
+                for try await paire in groupe { resultats.append(paire) }
+                return resultats
             }
-            for id in manifest.variants {
-                let data = try await download("variants/\(id).json")
-                _ = try JSONDecoder().decode([String: [ExerciseVariant]].self, from: data)
-                try data.write(to: staging.appendingPathComponent("variants").appendingPathComponent(id + ".json"))
+            for (cle, data) in telechargements {
+                if cle.hasPrefix("va:") {
+                    let id = String(cle.dropFirst(3))
+                    _ = try JSONDecoder().decode([String: [ExerciseVariant]].self, from: data)
+                    try data.write(to: staging.appendingPathComponent("variants").appendingPathComponent(id + ".json"))
+                } else {
+                    let id = String(cle.dropFirst(3))
+                    _ = try JSONDecoder().decode(ExerciseDocument.self, from: data)
+                    try data.write(to: staging.appendingPathComponent("exercices").appendingPathComponent(id + ".json"))
+                }
             }
             if fm.fileExists(atPath: cacheRoot.path) { try fm.removeItem(at: cacheRoot) }
             try fm.moveItem(at: staging, to: cacheRoot)
@@ -912,6 +922,7 @@ struct ThemedTabRoot<Content: View>: View {
 struct PastilleFlamme: View {
     @ObservedObject var progress: LocalProgress
     @ObservedObject var appearance: AppearanceController
+    @Environment(\.accessibilityReduceMotion) private var mouvementReduit
     @State private var pulse = false
     @State private var halo = false
     @State private var dernier = -1
@@ -946,6 +957,7 @@ struct PastilleFlamme: View {
             let ancien = dernierSolved
             dernierSolved = nouveau
             guard ancien >= 0, nouveau > ancien else { return }
+            guard !mouvementReduit else { return }
             // ⚡ Effet « Click Spark » : une gerbe d'étincelles à chaque exercice réussi.
             pop = true
             let teintes: [Color] = [
@@ -965,6 +977,10 @@ struct PastilleFlamme: View {
             let ancien = dernier
             dernier = nouveau
             guard nouveau > ancien, ancien >= 0 else { return }
+            if mouvementReduit {
+                if appearance.haptics { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+                return
+            }
             pulse = true
             halo = true
             if appearance.haptics { UINotificationFeedbackGenerator().notificationOccurred(.success) }
@@ -1865,6 +1881,9 @@ struct DefiView: View {
                             Text(explication).font(.footnote).fixedSize(horizontal: false, vertical: true)
                         }
                         Text("À demain pour un nouveau problème !").font(.caption).foregroundStyle(.secondary)
+                        ShareLink(item: "J'ai résolu le défi du jour de \(niveau.name) ! 🎯🔥 — Quart d'Heure Maths", subject: Text("Défi du jour")) {
+                            Label("Partager mon défi réussi", systemImage: "square.and.arrow.up").font(.subheadline.bold())
+                        }.buttonStyle(.plain).foregroundStyle(SitePalette.orange)
                     }.padding(17).frame(maxWidth: .infinity, alignment: .leading).modifier(SiteCard())
                 }
                 if revele {
@@ -3414,12 +3433,25 @@ struct VideoPlayerView: View {
     @EnvironmentObject private var appearance: AppearanceController
     @EnvironmentObject private var progress: LocalProgress
     let videoID: String
+    @State private var lire = false
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 SheetHero(title: "La vidéo", subtitle: "Une explication à regarder à ton rythme.", icon: "play.rectangle.fill")
                 VStack(alignment: .leading, spacing: 12) {
-                    YouTubePlayer(videoID: videoID).frame(minHeight: 200).aspectRatio(16/9, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 14))
+                    if lire {
+                        YouTubePlayer(videoID: videoID).frame(minHeight: 200).aspectRatio(16/9, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 14))
+                    } else {
+                        Button { lire = true; progress.marquerVideoVue(videoID) } label: {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.black.opacity(0.88)).aspectRatio(16/9, contentMode: .fit)
+                                VStack(spacing: 12) {
+                                    Image(systemName: "play.circle.fill").font(.system(size: 54)).foregroundStyle(.white)
+                                    Text("Lire la vidéo (connexion YouTube)").font(.subheadline.bold()).foregroundStyle(.white)
+                                }
+                            }
+                        }.buttonStyle(.plain).accessibilityLabel("Lire la vidéo")
+                    }
                     Link(destination: URL(string: "https://www.youtube.com/watch?v=\(videoID)")!) {
                         Label("Ouvrir dans YouTube", systemImage: "arrow.up.right.square")
                             .font(.subheadline.bold()).frame(maxWidth: .infinity).padding(.vertical, 11)
@@ -3430,7 +3462,6 @@ struct VideoPlayerView: View {
                 }.padding(14).modifier(SiteCard())
             }.frame(maxWidth: 700).padding(16)
         }.scrollIndicators(.hidden).background(SiteBackground()).navigationTitle("Vidéo").navigationBarTitleDisplayMode(.inline)
-        .onAppear { progress.marquerVideoVue(videoID) }
     }
 }
 
@@ -3452,7 +3483,7 @@ struct YouTubePlayer: UIViewRepresentable {
         // ID is restricted to YouTube's 11-character alphabet by youtubeID(_:).
         let html = """
         <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-        <body style="margin:0;background:#000"><iframe title="Vidéo YouTube" width="100%" height="100%" style="position:absolute;inset:0;border:0" src="https://www.youtube.com/embed/\(videoID)?playsinline=1" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></body></html>
+        <body style="margin:0;background:#000"><iframe title="Vidéo YouTube" width="100%" height="100%" style="position:absolute;inset:0;border:0" src="https://www.youtube-nocookie.com/embed/\(videoID)?playsinline=1" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></body></html>
         """
         let appID = (Bundle.main.bundleIdentifier ?? "fr.lequartheuremaths.app").lowercased()
         view.loadHTMLString(html, baseURL: URL(string: "https://\(appID)/"))
@@ -4189,6 +4220,7 @@ struct ConfettisView: View {
     // Tirage fait une seule fois : les confettis ne sautent plus si la vue parente se redessine.
     @State private var particules: [(x: CGFloat, delai: Double, taille: CGFloat, couleur: Color, rond: Bool)] = ConfettisView.fabriquer()
     @State private var tombe = false
+    @Environment(\.accessibilityReduceMotion) private var mouvementReduit
     private static func fabriquer() -> [(x: CGFloat, delai: Double, taille: CGFloat, couleur: Color, rond: Bool)] {
         let couleurs: [Color] = [
             Color(red: 21/255, green: 128/255, blue: 61/255), Color(red: 124/255, green: 58/255, blue: 237/255),
@@ -4200,6 +4232,9 @@ struct ConfettisView: View {
         }
     }
     var body: some View {
+        if mouvementReduit {
+            Color.clear.allowsHitTesting(false)
+        } else {
         GeometryReader { geo in
             ForEach(Array(particules.enumerated()), id: \.offset) { _, p in
                 RoundedRectangle(cornerRadius: p.rond ? p.taille / 2 : 2)
@@ -4211,6 +4246,7 @@ struct ConfettisView: View {
                     .animation(.easeIn(duration: 1.5).delay(p.delai), value: tombe)
             }
         }.onAppear { tombe = true }
+        }
     }
 }
 
@@ -4222,6 +4258,8 @@ struct PleinEcranSucces: View {
     var symbole: String = "checkmark"
     var couleur: Color = Color(red: 0.16, green: 0.72, blue: 0.35)
     var onFermer: (() -> Void)? = nil
+    @Environment(\.accessibilityReduceMotion) private var mouvementReduit
+    @Environment(\.accessibilityReduceTransparency) private var transparenceReduite
     @State private var entre = false
     @State private var coche = false
     @State private var brillance = false
@@ -4234,13 +4272,14 @@ struct PleinEcranSucces: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            Rectangle().fill(.ultraThinMaterial).ignoresSafeArea()
+            if !transparenceReduite { Rectangle().fill(.ultraThinMaterial).ignoresSafeArea() }
             LinearGradient(colors: [Color(red: 0.10, green: 0.60, blue: 0.32).opacity(0.26), Color(red: 0.95, green: 0.50, blue: 0.10).opacity(0.18)],
                            startPoint: .top, endPoint: .bottom).ignoresSafeArea()
-            Color.black.opacity(0.22).ignoresSafeArea()
+            if !transparenceReduite { Color.black.opacity(0.22).ignoresSafeArea() }
             ConfettisView().allowsHitTesting(false)
             VStack(spacing: 14) {
                 ZStack {
+                    if !mouvementReduit {
                     AnneauPulse(delai: 0, couleur: couleur)
                     AnneauPulse(delai: 0.5, couleur: couleur)
                     AnneauPulse(delai: 1.0, couleur: couleur)
@@ -4249,10 +4288,11 @@ struct PleinEcranSucces: View {
                     Scintillement(texte: "✧", x: -72, y: 58, taille: 16, delai: 0.9)
                     Scintillement(texte: "✦", x: 90, y: 52, taille: 22, delai: 1.3)
                     Scintillement(texte: "✧", x: 0, y: -98, taille: 14, delai: 0.7)
+                    }
                     Circle().fill(couleur).frame(width: 126, height: 126)
                         .shadow(color: couleur.opacity(0.5), radius: 26, y: 6)
                     Image(systemName: symbole).font(.system(size: 60, weight: .black)).foregroundStyle(.white)
-                        .scaleEffect(coche ? 1 : 0.15)
+                        .scaleEffect(mouvementReduit || coche ? 1 : 0.15)
                         .opacity(coche ? 1 : 0)
                 }
                 .frame(width: 130, height: 130)
@@ -4263,15 +4303,15 @@ struct PleinEcranSucces: View {
                 Text(sousTitre).font(.headline).foregroundStyle(.white.opacity(0.8))
             }
             .padding(.bottom, 60)
-            .scaleEffect(entre ? 1 : 0.6)
+            .scaleEffect(mouvementReduit || entre ? 1 : 0.6)
             .opacity(entre ? 1 : 0)
         }
         .onTapGesture { fermer() }
-        .animation(.spring(response: 0.4, dampingFraction: 0.6), value: entre)
-        .animation(.spring(response: 0.35, dampingFraction: 0.5).delay(0.12), value: coche)
+        .animation(mouvementReduit ? .easeInOut(duration: 0.25) : .spring(response: 0.4, dampingFraction: 0.6), value: entre)
+        .animation(mouvementReduit ? .easeInOut(duration: 0.25) : .spring(response: 0.35, dampingFraction: 0.5).delay(0.12), value: coche)
         .animation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true), value: brillance)
         .onAppear {
-            entre = true; coche = true; brillance = true
+            entre = true; coche = true; brillance = !mouvementReduit
             Task { try? await Task.sleep(nanoseconds: 3_200_000_000); fermer() }
         }
     }
