@@ -541,65 +541,54 @@ struct AccentTheme: Identifiable {
     var dynamicColor: Color { Color(uiColor: uiColor) }
 }
 
-// Fonds d'écrans ; chaque style existe en clair et en sombre.
-struct BackgroundTheme: Identifiable {
+// Le fond se compose : d'abord un motif, puis une couleur (combinés dans les réglages).
+struct BackgroundPattern: Identifiable {
     let id: String
     let name: String
-    let flat: Bool
-    let light: [Color]
-    let dark: [Color]
-    // Motif dessiné par-dessus le fond (grille, points, symboles…), teinté avec la couleur choisie.
-    var pattern: String? = nil
-    static let all: [BackgroundTheme] = [
-        BackgroundTheme(id: "aurora", name: "Aurore", flat: false,
-                        light: [Color(red: 237/255, green: 233/255, blue: 254/255), Color(red: 219/255, green: 234/255, blue: 254/255)],
-                        dark: [Color(red: 18/255, green: 18/255, blue: 42/255), Color(red: 15/255, green: 26/255, blue: 51/255)]),
-        BackgroundTheme(id: "plain", name: "Uni", flat: true,
-                        light: [Color(red: 0.968, green: 0.973, blue: 0.992)],
-                        dark: [Color(red: 0.075, green: 0.075, blue: 0.161)]),
-        BackgroundTheme(id: "ocean", name: "Océan", flat: false,
-                        light: [Color(red: 224/255, green: 242/255, blue: 254/255), Color(red: 207/255, green: 250/255, blue: 254/255)],
-                        dark: [Color(red: 8/255, green: 34/255, blue: 55/255), Color(red: 7/255, green: 24/255, blue: 43/255)]),
-        BackgroundTheme(id: "dusk", name: "Crépuscule", flat: false,
-                        light: [Color(red: 253/255, green: 231/255, blue: 255/255), Color(red: 231/255, green: 224/255, blue: 255/255)],
-                        dark: [Color(red: 27/255, green: 16/255, blue: 54/255), Color(red: 21/255, green: 18/255, blue: 51/255)]),
-        BackgroundTheme(id: "cahier", name: "Cahier", flat: false,
-                        light: [Color(red: 250/255, green: 250/255, blue: 253/255), Color(red: 241/255, green: 245/255, blue: 252/255)],
-                        dark: [Color(red: 16/255, green: 18/255, blue: 32/255), Color(red: 12/255, green: 14/255, blue: 28/255)],
-                        pattern: "grille"),
-        BackgroundTheme(id: "points", name: "Points", flat: true,
-                        light: [Color(red: 238/255, green: 241/255, blue: 250/255)],
-                        dark: [Color(red: 20/255, green: 21/255, blue: 40/255)],
-                        pattern: "points"),
-        BackgroundTheme(id: "millimetre", name: "Millimétré", flat: false,
-                        light: [Color(red: 249/255, green: 250/255, blue: 253/255), Color(red: 244/255, green: 247/255, blue: 252/255)],
-                        dark: [Color(red: 15/255, green: 17/255, blue: 34/255), Color(red: 13/255, green: 15/255, blue: 30/255)],
-                        pattern: "millimetre"),
-        BackgroundTheme(id: "rayures", name: "Rayures", flat: true,
-                        light: [Color(red: 237/255, green: 240/255, blue: 250/255)],
-                        dark: [Color(red: 19/255, green: 20/255, blue: 40/255)],
-                        pattern: "rayures"),
-        BackgroundTheme(id: "formules", name: "Formules", flat: false,
-                        light: [Color(red: 246/255, green: 246/255, blue: 252/255), Color(red: 238/255, green: 240/255, blue: 252/255)],
-                        dark: [Color(red: 18/255, green: 18/255, blue: 40/255), Color(red: 14/255, green: 14/255, blue: 34/255)],
-                        pattern: "formules"),
-        BackgroundTheme(id: "etoiles", name: "Étoiles", flat: false,
-                        light: [Color(red: 240/255, green: 244/255, blue: 255/255), Color(red: 233/255, green: 239/255, blue: 252/255)],
-                        dark: [Color(red: 10/255, green: 12/255, blue: 30/255), Color(red: 7/255, green: 9/255, blue: 24/255)],
-                        pattern: "etoiles"),
-        BackgroundTheme(id: "bulles", name: "Bulles", flat: false,
-                        light: [Color(red: 238/255, green: 247/255, blue: 246/255), Color(red: 233/255, green: 243/255, blue: 252/255)],
-                        dark: [Color(red: 16/255, green: 22/255, blue: 38/255), Color(red: 13/255, green: 18/255, blue: 32/255)],
-                        pattern: "bulles"),
-        BackgroundTheme(id: "foret", name: "Forêt", flat: false,
-                        light: [Color(red: 217/255, green: 249/255, blue: 231/255), Color(red: 209/255, green: 245/255, blue: 224/255)],
-                        dark: [Color(red: 6/255, green: 34/255, blue: 24/255), Color(red: 4/255, green: 26/255, blue: 18/255)]),
-        BackgroundTheme(id: "peche", name: "Pêche", flat: false,
-                        light: [Color(red: 255/255, green: 237/255, blue: 226/255), Color(red: 255/255, green: 228/255, blue: 214/255)],
-                        dark: [Color(red: 38/255, green: 20/255, blue: 12/255), Color(red: 30/255, green: 15/255, blue: 9/255)]),
+    let gradient: Bool          // dégradé doux de la couleur choisie
+    let pattern: String?        // motif dessiné avec la couleur de l'app
+    static let all: [BackgroundPattern] = [
+        BackgroundPattern(id: "uni", name: "Uni", gradient: false, pattern: nil),
+        BackgroundPattern(id: "degrade", name: "Dégradé", gradient: true, pattern: nil),
+        BackgroundPattern(id: "grille", name: "Cahier", gradient: false, pattern: "grille"),
+        BackgroundPattern(id: "points", name: "Points", gradient: false, pattern: "points"),
+        BackgroundPattern(id: "millimetre", name: "Millimétré", gradient: false, pattern: "millimetre"),
+        BackgroundPattern(id: "rayures", name: "Rayures", gradient: false, pattern: "rayures"),
+        BackgroundPattern(id: "formules", name: "Formules", gradient: false, pattern: "formules"),
+        BackgroundPattern(id: "etoiles", name: "Étoiles", gradient: false, pattern: "etoiles"),
+        BackgroundPattern(id: "bulles", name: "Bulles", gradient: false, pattern: "bulles"),
     ]
-    static func theme(id: String) -> BackgroundTheme { all.first { $0.id == id } ?? all[0] }
-    func colors(dark: Bool) -> [Color] { dark ? self.dark : self.light }
+    static func theme(id: String) -> BackgroundPattern { all.first { $0.id == id } ?? all[0] }
+}
+
+// La couleur du fond : une teinte claire pour le jour, profonde pour la nuit.
+struct BackgroundPalette: Identifiable {
+    let id: String
+    let name: String
+    let light: (CGFloat, CGFloat, CGFloat)
+    let dark: (CGFloat, CGFloat, CGFloat)
+    static let all: [BackgroundPalette] = [
+        BackgroundPalette(id: "neige", name: "Neige", light: (247/255, 248/255, 253/255), dark: (19/255, 19/255, 41/255)),
+        BackgroundPalette(id: "violette", name: "Violette", light: (237/255, 233/255, 254/255), dark: (18/255, 18/255, 42/255)),
+        BackgroundPalette(id: "ocean", name: "Océan", light: (224/255, 242/255, 254/255), dark: (8/255, 34/255, 55/255)),
+        BackgroundPalette(id: "rosee", name: "Rosée", light: (253/255, 231/255, 255/255), dark: (27/255, 16/255, 54/255)),
+        BackgroundPalette(id: "menthe", name: "Menthe", light: (217/255, 249/255, 231/255), dark: (6/255, 34/255, 24/255)),
+        BackgroundPalette(id: "peche", name: "Pêche", light: (255/255, 237/255, 226/255), dark: (38/255, 20/255, 12/255)),
+        BackgroundPalette(id: "lavande", name: "Lavande", light: (228/255, 231/255, 250/255), dark: (14/255, 16/255, 44/255)),
+        BackgroundPalette(id: "sable", name: "Sable", light: (250/255, 244/255, 227/255), dark: (34/255, 28/255, 14/255)),
+    ]
+    static func theme(id: String) -> BackgroundPalette { all.first { $0.id == id } ?? all[0] }
+    var baseColor: Color { Color(red: light.0, green: light.1, blue: light.2) }
+    var darkColor: Color { Color(red: dark.0, green: dark.1, blue: dark.2) }
+    // Second ton du dégradé : plus clair le jour, plus sombre la nuit.
+    func tone2(dark: Bool) -> Color {
+        func melange(_ a: (CGFloat, CGFloat, CGFloat), _ b: (CGFloat, CGFloat, CGFloat), _ t: CGFloat) -> (CGFloat, CGFloat, CGFloat) {
+            (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t, a.2 + (b.2 - a.2) * t)
+        }
+        let base = dark ? self.dark : self.light
+        let m = dark ? melange(base, (0, 0, 0), 0.30) : melange(base, (1, 1, 1), 0.35)
+        return Color(red: m.0, green: m.1, blue: m.2)
+    }
 }
 
 // Icône de l'app : saisonnière hivernale par défaut, ou classique.
@@ -618,13 +607,15 @@ struct IconOption: Identifiable {
     static let shared = AppearanceController()
     @Published private(set) var selection: String
     @Published private(set) var accentID: String
-    @Published private(set) var backgroundID: String
+    @Published private(set) var backgroundPatternID: String
+    @Published private(set) var backgroundPaletteID: String
     @Published private(set) var iconStyle: String
     @Published private(set) var decorations: Bool
     @Published private(set) var compactCards: Bool
     @Published private(set) var textSizeID: String
     @Published private(set) var roundedCards: Bool
     @Published private(set) var cardShadows: Bool
+    @Published private(set) var haptics: Bool
     private let themeKey = "appearance.theme"
     private let accentKey = "appearance.accent"
     private let backgroundKey = "appearance.background"
@@ -634,14 +625,25 @@ struct IconOption: Identifiable {
     private let textSizeKey = "appearance.textsize"
     private let roundedKey = "appearance.rounded"
     private let shadowsKey = "appearance.shadows"
+    private let hapticsKey = "appearance.haptics"
+    private let patternKey = "appearance.bg.pattern"
+    private let paletteKey = "appearance.bg.palette"
     private init() {
         let defaults = UserDefaults.standard
         let savedTheme = defaults.string(forKey: themeKey) ?? "automatic"
         selection = ["automatic", "light", "dark"].contains(savedTheme) ? savedTheme : "automatic"
         let savedAccent = defaults.string(forKey: accentKey) ?? AccentTheme.all[0].id
         accentID = AccentTheme.all.contains { $0.id == savedAccent } ? savedAccent : AccentTheme.all[0].id
-        let savedBackground = defaults.string(forKey: backgroundKey) ?? BackgroundTheme.all[0].id
-        backgroundID = BackgroundTheme.all.contains { $0.id == savedBackground } ? savedBackground : BackgroundTheme.all[0].id
+        // Migration de l'ancien réglage unique vers le duo motif + couleur.
+        if defaults.string(forKey: patternKey) == nil, let ancien = defaults.string(forKey: backgroundKey),
+           let paire = Self.migrationFond[ancien] {
+            defaults.set(paire.motif, forKey: patternKey)
+            defaults.set(paire.couleur, forKey: paletteKey)
+        }
+        let savedPattern = defaults.string(forKey: patternKey) ?? BackgroundPattern.all[0].id
+        backgroundPatternID = BackgroundPattern.all.contains { $0.id == savedPattern } ? savedPattern : BackgroundPattern.all[0].id
+        let savedPalette = defaults.string(forKey: paletteKey) ?? BackgroundPalette.all[0].id
+        backgroundPaletteID = BackgroundPalette.all.contains { $0.id == savedPalette } ? savedPalette : BackgroundPalette.all[0].id
         let savedIcon = defaults.string(forKey: iconKey) ?? IconOption.hivernale.id
         iconStyle = IconOption.all.contains { $0.id == savedIcon } ? savedIcon : IconOption.hivernale.id
         decorations = defaults.object(forKey: decorationsKey) as? Bool ?? true
@@ -650,7 +652,25 @@ struct IconOption: Identifiable {
         textSizeID = ["system", "petit", "moyen", "grand", "tresgrand"].contains(savedText) ? savedText : "system"
         roundedCards = defaults.object(forKey: roundedKey) as? Bool ?? true
         cardShadows = defaults.object(forKey: shadowsKey) as? Bool ?? true
+        haptics = defaults.object(forKey: hapticsKey) as? Bool ?? true
     }
+    // Ancien fond → (motif, couleur).
+    private struct MigrationFond { let motif: String; let couleur: String }
+    static let migrationFond: [String: MigrationFond] = [
+        "aurora": .init(motif: "degrade", couleur: "violette"),
+        "plain": .init(motif: "uni", couleur: "neige"),
+        "ocean": .init(motif: "degrade", couleur: "ocean"),
+        "dusk": .init(motif: "degrade", couleur: "rosee"),
+        "foret": .init(motif: "degrade", couleur: "menthe"),
+        "peche": .init(motif: "degrade", couleur: "peche"),
+        "cahier": .init(motif: "grille", couleur: "neige"),
+        "points": .init(motif: "points", couleur: "neige"),
+        "millimetre": .init(motif: "millimetre", couleur: "neige"),
+        "rayures": .init(motif: "rayures", couleur: "neige"),
+        "formules": .init(motif: "formules", couleur: "neige"),
+        "etoiles": .init(motif: "etoiles", couleur: "neige"),
+        "bulles": .init(motif: "bulles", couleur: "neige")
+    ]
     func select(_ value: String) {
         guard ["automatic", "light", "dark"].contains(value) else { return }
         UserDefaults.standard.set(value, forKey: themeKey)
@@ -661,10 +681,15 @@ struct IconOption: Identifiable {
         UserDefaults.standard.set(id, forKey: accentKey)
         accentID = id
     }
-    func selectBackground(_ id: String) {
-        guard BackgroundTheme.all.contains(where: { $0.id == id }) else { return }
-        UserDefaults.standard.set(id, forKey: backgroundKey)
-        backgroundID = id
+    func selectBackgroundPattern(_ id: String) {
+        guard BackgroundPattern.all.contains(where: { $0.id == id }) else { return }
+        UserDefaults.standard.set(id, forKey: patternKey)
+        backgroundPatternID = id
+    }
+    func selectBackgroundPalette(_ id: String) {
+        guard BackgroundPalette.all.contains(where: { $0.id == id }) else { return }
+        UserDefaults.standard.set(id, forKey: paletteKey)
+        backgroundPaletteID = id
     }
     func selectIcon(_ id: String) {
         guard let option = IconOption.all.first(where: { $0.id == id }) else { return }
@@ -696,6 +721,10 @@ struct IconOption: Identifiable {
         cardShadows.toggle()
         UserDefaults.standard.set(cardShadows, forKey: shadowsKey)
     }
+    func toggleHaptics() {
+        haptics.toggle()
+        UserDefaults.standard.set(haptics, forKey: hapticsKey)
+    }
     // Taille du texte appliquée à toute l'app : nil = suit le réglage de l'appareil.
     var dynamicTextSize: DynamicTypeSize? {
         switch textSizeID {
@@ -710,12 +739,14 @@ struct IconOption: Identifiable {
     func resetAppearance() {
         select("automatic")
         selectAccent(AccentTheme.all[0].id)
-        selectBackground(BackgroundTheme.all[0].id)
+        selectBackgroundPattern(BackgroundPattern.all[0].id)
+        selectBackgroundPalette(BackgroundPalette.all[0].id)
         if decorations != true { toggleDecorations() }
         if compactCards != false { toggleCompact() }
         selectTextSize("system")
         if roundedCards != true { toggleRoundedCards() }
         if cardShadows != true { toggleCardShadows() }
+        if haptics != true { toggleHaptics() }
     }
     var scheme: ColorScheme? {
         switch selection { case "light": return .light; case "dark": return .dark; default: return nil }
@@ -1089,8 +1120,17 @@ struct SettingsView: View {
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }.padding(14).modifier(SiteCard())
                     Text("Fond des écrans").font(.title3.bold())
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 10)], spacing: 12) {
-                        ForEach(BackgroundTheme.all) { theme in backgroundCard(theme) }
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("1 · Le motif").font(.subheadline.bold()).foregroundStyle(.secondary)
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 108), spacing: 10)], spacing: 12) {
+                            ForEach(BackgroundPattern.all) { theme in patternCard(theme) }
+                        }
+                        Text("2 · La couleur").font(.subheadline.bold()).foregroundStyle(.secondary)
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 88), spacing: 10)], spacing: 12) {
+                            ForEach(BackgroundPalette.all) { theme in paletteCard(theme) }
+                        }
+                        Text("Compose ton fond : les motifs sont dessinés avec la couleur de l’app, sur la couleur choisie.")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }.padding(14).modifier(SiteCard())
                     Text("Taille du texte").font(.title3.bold())
                     VStack(spacing: 0) {
@@ -1127,6 +1167,8 @@ struct SettingsView: View {
                         toggleRow("Coins arrondis", detail: "Désactive pour des cartes aux coins nets", icon: "rectangle.roundedtop", isOn: appearance.roundedCards) { appearance.toggleRoundedCards() }
                         Divider().padding(.leading, 54)
                         toggleRow("Ombres des cartes", detail: "Désactive pour un rendu plus plat", icon: "square.stack.3d.up", isOn: appearance.cardShadows) { appearance.toggleCardShadows() }
+                        Divider().padding(.leading, 54)
+                        toggleRow("Retour tactile", detail: "Vibration à la réussite d’un exercice", icon: "iphone.radiowaves.left.and.right", isOn: appearance.haptics) { appearance.toggleHaptics() }
                     }.padding(12).modifier(SiteCard())
                     Button(role: .destructive) { appearance.resetAppearance() } label: {
                         Label("Réinitialiser l’apparence", systemImage: "arrow.counterclockwise")
@@ -1135,6 +1177,9 @@ struct SettingsView: View {
                     Text("Le site").font(.title3.bold())
                     Link(destination: URL(string: "https://lequartheuremaths.fr/")!) {
                         settingsRow("Ouvrir le site", detail: "lequartheuremaths.fr", icon: "globe", external: true)
+                    }.buttonStyle(.plain).padding(14).modifier(SiteCard())
+                    ShareLink(item: URL(string: "https://martinberranger8-eng.github.io/quart-heure-maths-source/apps.json")!) {
+                        settingsRow("Partager l’app", detail: "La source SideStore / AltStore", icon: "square.and.arrow.up", external: false)
                     }.buttonStyle(.plain).padding(14).modifier(SiteCard())
                     Text("À propos").font(.title3.bold())
                     VStack(spacing: 0) {
@@ -1190,19 +1235,22 @@ struct SettingsView: View {
             .accessibilityIdentifier("accent.\(theme.id)")
             .accessibilityAddTraits(selected ? .isSelected : [])
     }
-    private func backgroundCard(_ theme: BackgroundTheme) -> some View {
-        let selected = appearance.backgroundID == theme.id
-        let colors = theme.colors(dark: isDarkNow)
-        return Button { appearance.selectBackground(theme.id) } label: {
+    // Aperçu d'un motif, dessiné sur la couleur de fond actuellement choisie.
+    private func patternCard(_ theme: BackgroundPattern) -> some View {
+        let selected = appearance.backgroundPatternID == theme.id
+        let palette = BackgroundPalette.theme(id: appearance.backgroundPaletteID)
+        let base = isDarkNow ? palette.darkColor : palette.baseColor
+        let encre = SitePalette.indigo.opacity(isDarkNow ? 0.16 : 0.12)
+        return Button { appearance.selectBackgroundPattern(theme.id) } label: {
             VStack(spacing: 8) {
                 ZStack(alignment: .topTrailing) {
                     Group {
-                        if theme.flat { Rectangle().fill(colors[0]) }
-                        else { LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing) }
-                        if let motif = theme.pattern {
+                        if theme.gradient { LinearGradient(colors: [base, palette.tone2(dark: isDarkNow)], startPoint: .topLeading, endPoint: .bottomTrailing) }
+                        else { Rectangle().fill(base) }
+                        if let dessin = theme.pattern {
                             Canvas { ctx, taille in
                                 var ctx = ctx
-                                dessinerMotif(&ctx, size: taille, motif: motif, ink: SitePalette.indigo.opacity(isDarkNow ? 0.16 : 0.12))
+                                dessinerMotif(&ctx, size: taille, motif: dessin, ink: encre)
                             }
                         }
                     }
@@ -1214,7 +1262,25 @@ struct SettingsView: View {
                     .foregroundStyle(selected ? SitePalette.indigo : Color.secondary)
             }.contentShape(Rectangle())
         }.buttonStyle(.plain)
-            .accessibilityIdentifier("background.\(theme.id)")
+            .accessibilityIdentifier("bgpattern.\(theme.id)")
+            .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+    // Aperçu d'une couleur de fond : teinte du jour en haut, teinte de nuit en bas.
+    private func paletteCard(_ theme: BackgroundPalette) -> some View {
+        let selected = appearance.backgroundPaletteID == theme.id
+        return Button { appearance.selectBackgroundPalette(theme.id) } label: {
+            VStack(spacing: 7) {
+                ZStack(alignment: .topTrailing) {
+                    LinearGradient(colors: [theme.baseColor, theme.darkColor], startPoint: .top, endPoint: .bottom)
+                        .frame(maxWidth: .infinity).frame(height: 56).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(SitePalette.indigo.opacity(selected ? 0.9 : 0.12), lineWidth: selected ? 3 : 1))
+                    if selected { Image(systemName: "checkmark.circle.fill").font(.body).foregroundStyle(SitePalette.indigo).background(Circle().fill(.white)).padding(4) }
+                }
+                Text(theme.name).font(.caption2.weight(selected ? .bold : .regular))
+                    .foregroundStyle(selected ? SitePalette.indigo : Color.secondary)
+            }.contentShape(Rectangle())
+        }.buttonStyle(.plain)
+            .accessibilityIdentifier("bgpalette.\(theme.id)")
             .accessibilityAddTraits(selected ? .isSelected : [])
     }
     private func iconCard(_ option: IconOption) -> some View {
@@ -1393,16 +1459,18 @@ struct SiteBackground: View {
     @EnvironmentObject private var appearance: AppearanceController
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        let theme = BackgroundTheme.theme(id: appearance.backgroundID)
-        let colors = theme.colors(dark: scheme == .dark)
-        let encre = appearance.accent.opacity(scheme == .dark ? 0.14 : 0.10)
+        let motif = BackgroundPattern.theme(id: appearance.backgroundPatternID)
+        let palette = BackgroundPalette.theme(id: appearance.backgroundPaletteID)
+        let sombre = scheme == .dark
+        let base = sombre ? palette.darkColor : palette.baseColor
+        let encre = appearance.accent.opacity(sombre ? 0.14 : 0.10)
         Group {
-            if theme.flat { Rectangle().fill(colors[0]) }
-            else { LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing) }
-            if let motif = theme.pattern {
+            if motif.gradient { LinearGradient(colors: [base, palette.tone2(dark: sombre)], startPoint: .topLeading, endPoint: .bottomTrailing) }
+            else { Rectangle().fill(base) }
+            if let dessin = motif.pattern {
                 Canvas { ctx, taille in
                     var ctx = ctx
-                    dessinerMotif(&ctx, size: taille, motif: motif, ink: encre)
+                    dessinerMotif(&ctx, size: taille, motif: dessin, ink: encre)
                 }
             }
         }.ignoresSafeArea()
@@ -2061,6 +2129,11 @@ struct VideoPlayerView: View {
                 SheetHero(title: "La vidéo", subtitle: "Une explication à regarder à ton rythme.", icon: "play.rectangle.fill")
                 VStack(alignment: .leading, spacing: 12) {
                     YouTubePlayer(videoID: videoID).frame(minHeight: 200).aspectRatio(16/9, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 14))
+                    Link(destination: URL(string: "https://www.youtube.com/watch?v=\(videoID)")!) {
+                        Label("Ouvrir dans YouTube", systemImage: "arrow.up.right.square")
+                            .font(.subheadline.bold()).frame(maxWidth: .infinity).padding(.vertical, 11)
+                            .background(SitePalette.indigo.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }.buttonStyle(.plain)
                     Label("Lecteur YouTube officiel. Les vues sont comptabilisées selon les règles de YouTube.", systemImage: "info.circle")
                         .font(.footnote).foregroundStyle(.secondary)
                 }.padding(14).modifier(SiteCard())
@@ -2891,6 +2964,10 @@ struct NativeExerciseView: View {
                 Button {
                     wasCorrect = isCorrect(); checked = true
                     progress.record(key: record.source + "|" + record.identity, correct: wasCorrect)
+                    if AppearanceController.shared.haptics {
+                        let retour = UINotificationFeedbackGenerator()
+                        retour.notificationOccurred(wasCorrect ? .success : .warning)
+                    }
                 } label: {
                     Label("Vérifier ma réponse", systemImage: "checkmark.circle.fill")
                         .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 13)
@@ -3120,6 +3197,7 @@ struct MySpaceView: View {
                     HStack { Text("Ma progression").font(.title3.bold()); Spacer(); SiteBadge(title: "Sur cet appareil", icon: "iphone") }
                     HStack(spacing: 12) {
                         progressTile(value: "\(progress.solvedCount)", title: "Exercices réussis", icon: "checkmark.circle.fill")
+                        progressTile(value: "\(progress.videosVues.count)", title: "Vidéos vues", icon: "play.rectangle.fill")
                         progressTile(value: "\(progress.attemptCount)", title: "Tentatives", icon: "pencil")
                     }
                     Label("Ces résultats restent sur cet appareil ; ils ne sont pas synchronisés avec le site.", systemImage: "lock.shield")
