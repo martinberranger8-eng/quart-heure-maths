@@ -9,6 +9,8 @@ struct ExerciseFile: Decodable {
     let niveau: String
     let chapitre: String
     let sousParties: [ExerciseTopic]
+    // Nombre d'exercices publiés pour cette notion (affiché par le site).
+    let nb: Int
 }
 struct ExerciseTopic: Decodable { let label: String }
 struct ExerciseDocument: Decodable { let exercices: [Exercise] }
