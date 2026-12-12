@@ -18,9 +18,13 @@ struct Exercise: Decodable {
     let sousPartie, type, enonce, reponse, choix, correction, image, variables, figure, aide: String
     let tolerance: String
     let ref: String?
+    // Palier de l'exercice : « 1 », « 2 », « 3 » (je démarre, je progresse, je vais plus loin),
+    // « C » (le cours pas à pas) ou « R » (renforcement). Absent = palier 1.
+    var palier: String? = nil
+    enum CodingKeys: String, CodingKey { case sousPartie, type, enonce, reponse, choix, correction, image, variables, figure, aide, tolerance, ref, palier }
     func applying(_ v: ExerciseVariant) -> Exercise {
         Exercise(sousPartie: sousPartie, type: type, enonce: v.enonce, reponse: v.reponse, choix: v.choix,
-                 correction: v.correction, image: image, variables: "", figure: figure, aide: v.aide, tolerance: tolerance, ref: ref)
+                 correction: v.correction, image: image, variables: "", figure: figure, aide: v.aide, tolerance: tolerance, ref: ref, palier: palier)
     }
     // Tirage appliqué : {a}, {a*b}… remplacés par leurs valeurs (moteur du site).
     func withVariables(_ env: [String: Double]) -> Exercise {
@@ -29,7 +33,28 @@ struct Exercise: Decodable {
                         reponse: substituerMath(reponse, env: env), choix: substituerMath(choix, env: env),
                         correction: substituerMath(correction, env: env), image: substituerMath(image, env: env),
                         variables: variables, figure: figure, aide: substituerMath(aide, env: env),
-                        tolerance: substituerMath(tolerance, env: env), ref: ref)
+                        tolerance: substituerMath(tolerance, env: env), ref: ref, palier: palier)
+    }
+}
+extension Exercise {
+    // Le palier arrive en nombre (1, 2, 3) ou en lettre (« C », « R ») selon les données du site.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        sousPartie = try c.decodeIfPresent(String.self, forKey: .sousPartie) ?? ""
+        type = try c.decodeIfPresent(String.self, forKey: .type) ?? ""
+        enonce = try c.decodeIfPresent(String.self, forKey: .enonce) ?? ""
+        reponse = try c.decodeIfPresent(String.self, forKey: .reponse) ?? ""
+        choix = try c.decodeIfPresent(String.self, forKey: .choix) ?? ""
+        correction = try c.decodeIfPresent(String.self, forKey: .correction) ?? ""
+        image = try c.decodeIfPresent(String.self, forKey: .image) ?? ""
+        variables = try c.decodeIfPresent(String.self, forKey: .variables) ?? ""
+        figure = try c.decodeIfPresent(String.self, forKey: .figure) ?? ""
+        aide = try c.decodeIfPresent(String.self, forKey: .aide) ?? ""
+        tolerance = try c.decodeIfPresent(String.self, forKey: .tolerance) ?? ""
+        ref = try c.decodeIfPresent(String.self, forKey: .ref)
+        if let texte = try? c.decodeIfPresent(String.self, forKey: .palier) ?? nil { palier = texte }
+        else if let nombre = try? c.decodeIfPresent(Int.self, forKey: .palier) ?? nil { palier = String(nombre) }
+        else { palier = nil }
     }
 }
 func canonicalChapter(_ s: String) -> String {
@@ -311,6 +336,7 @@ struct RemoteManifest: Decodable {
             let site = try JSONDecoder().decode(SiteData.self, from: data)
             var allChapters = site.videos.chapitres
             for file in site.exercices {
+                if estRemediation(file.chapitre) { continue }  // Comme le site : pas de chapitre remédiation.
                 if !allChapters.contains(where: { $0.niveau == file.niveau && canonicalChapter($0.chapitre) == canonicalChapter(file.chapitre) }) {
                     allChapters.append(Chapter(niveau: file.niveau, section: "Exercices complémentaires", chapitre: file.chapitre,
                         sousParties: file.sousParties.map { Topic(label: $0.label, videos: [], lien: nil) }))
@@ -651,7 +677,7 @@ struct SiteHomeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: appearance.compactCards ? 18 : 26) {
                 hero
-                if let annonce = catalog.annonce, progress.derniereAnnonceVue != annonce.id { bandeauAnnonce(annonce) }
+                if let annonce = catalog.annonce, progress.annonceVueID != annonce.id { bandeauAnnonce(annonce) }
                 if let chapter = resumeChapter { resumeCard(chapter) }
                 levelGroup("Collège", subtitle: "Construis des bases solides", levels: Array(Level.all.prefix(4)), tint: SitePalette.violet)
                 levelGroup("Lycée", subtitle: "Continue à progresser", levels: Array(Level.all.dropFirst(4)), tint: SitePalette.orange)
@@ -1160,7 +1186,7 @@ struct NotionCounts { var available = 0; var solved = 0; var attempted = 0
               let decoded = try? JSONDecoder().decode(ExerciseDocument.self, from: data) else { continue }
         let keyCounts = Dictionary(decoded.exercices.map { (exerciseKey($0), 1) }, uniquingKeysWith: +)
         for (index, original) in decoded.exercices.enumerated() {
-            guard canonicalChapter(original.sousPartie) == canonicalChapter(topic), supportedExercise(original) else { continue }
+            guard canonicalChapter(original.sousPartie) == canonicalChapter(topic), !horsCompte(original) else { continue }
             counts.available += 1
             let key = exerciseKey(original)
             let identity = keyCounts[key, default: 0] > 1 ? "\(key)-\(index)" : key
@@ -1264,9 +1290,10 @@ struct LevelView: View {
         stats = result
     }
     private var videoTotal: Int { chapters.flatMap(\.sousParties).flatMap(\.videos).filter { youtubeID($0) != nil }.count }
+    // Comme le site : le total d'exercices du niveau vient des fichiers publiés,
+    // sans les fichiers « Remédiation ».
     private var exerciseTotal: Int? {
-        guard !stats.isEmpty else { return nil }
-        return stats.values.reduce(0) { $0 + $1.available }
+        exerciseFiles.filter { $0.niveau == level.id && !estRemediation($0.chapitre) }.reduce(0) { $0 + $1.nb }
     }
     private var levelHero: some View {
         let college = ["6e", "5e", "4e", "3e"].contains(level.id)
@@ -1657,6 +1684,19 @@ func completionEqual(_ actual: String, _ expected: String, fraction: Bool = fals
     if let expectedNumber = plainNumber(expected) { return plainNumber(actual).map { abs($0 - expectedNumber) <= 1e-9 } ?? false }
     return actual.trimmingCharacters(in: .whitespacesAndNewlines).folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR")) == expected.trimmingCharacters(in: .whitespacesAndNewlines).folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR"))
 }
+// Notions « ⚡ Automatismes » / « Questions flash » : comptées à part, comme sur le site.
+func estNotionAuto(_ label: String) -> Bool {
+    label.range(of: "^\\s*(⚡\\s*)?(automatismes?\\b|questions flash)", options: [.regularExpression, .caseInsensitive]) != nil
+}
+// Fichiers « Remédiation – … » : le site public ne les montre pas dans les pages.
+func estRemediation(_ nom: String) -> Bool {
+    canonicalChapter(nom).hasPrefix("remediation")
+}
+// Comme le site, n'entrent pas dans les compteurs d'exercices : le cours pas à pas
+// (palier C), le renforcement (palier R) et les notions ⚡.
+func horsCompte(_ ex: Exercise) -> Bool {
+    ex.palier == "R" || ex.palier == "C" || estNotionAuto(ex.sousPartie)
+}
 // Comme sur le site : tout le contenu est affiché. Les exercices dont la saisie
 // n'a pas de sens sur l'écran (figures à tracer, console Python) restent lisibles
 // en consultation dans la page de la notion.
@@ -1724,7 +1764,6 @@ struct TopicExerciseView: View {
     var liens: [SiteLink] = []
     @State private var exercises: [ExerciseRecord] = []
     @State private var courses: [ExerciseRecord] = []
-    @State private var consultables: [ExerciseRecord] = []
     @State private var loading = true
     @State private var message: String?
     var body: some View {
@@ -1788,8 +1827,15 @@ struct TopicExerciseView: View {
                         Label("La vidéo de cette notion arrive bientôt.", systemImage: "hourglass").font(.subheadline).frame(maxWidth: .infinity, alignment: .leading).padding(18).modifier(SiteCard())
                     }
                 } else {
+                    let paliers: [(badge: String, titre: String, records: [ExerciseRecord])] = [
+                        ("🌱", "Palier 1 · Je démarre", exercises.filter { $0.exercise.palier == "1" || $0.exercise.palier == nil || $0.exercise.palier == "" }),
+                        ("🏃", "Palier 2 · Je progresse", exercises.filter { $0.exercise.palier == "2" }),
+                        ("🏆", "Palier 3 · Je vais plus loin", exercises.filter { $0.exercise.palier == "3" }),
+                        ("🛠", "Renforcement", exercises.filter { $0.exercise.palier == "R" })
+                    ]
+                    let comptes = exercises.filter { !horsCompte($0.exercise) }.count
                     if !courses.isEmpty {
-                        HStack { Text("Comprendre").font(.title3.bold()); Spacer(); SiteBadge(title: "\(courses.count) étape\(courses.count > 1 ? "s" : "")", icon: "book") }
+                        HStack { Text("📖 Le cours pas à pas").font(.title3.bold()); Spacer(); SiteBadge(title: "\(courses.count) étape\(courses.count > 1 ? "s" : "")", icon: "book") }
                         ForEach(Array(courses.enumerated()), id: \.offset) { index, course in
                             NavigationLink { SimpleCourseView(exercise: course.exercise) } label: {
                                 HStack(spacing: 13) {
@@ -1805,41 +1851,26 @@ struct TopicExerciseView: View {
                             }.buttonStyle(.plain)
                         }
                     }
-                    HStack { Text("S’entraîner").font(.title3.bold()); Spacer(); SiteBadge(title: "\(exercises.count) exercice\(exercises.count > 1 ? "s" : "")", icon: "pencil") }
-                    if exercises.isEmpty && courses.isEmpty && consultables.isEmpty && videos.isEmpty {
+                    if !exercises.isEmpty {
+                        HStack { Text("S’entraîner").font(.title3.bold()); Spacer(); SiteBadge(title: "\(comptes) exercice\(comptes > 1 ? "s" : "")", icon: "pencil") }
+                    }
+                    if exercises.isEmpty && courses.isEmpty && videos.isEmpty {
                         Label("La vidéo de cette notion arrive bientôt.", systemImage: "hourglass").font(.subheadline).frame(maxWidth: .infinity, alignment: .leading).padding(18).modifier(SiteCard())
                     }
-                    ForEach(Array(exercises.enumerated()), id: \.offset) { index, exercise in
-                        let state = progress.records[exercise.source + "|" + exercise.identity]
-                        NavigationLink { NativeExerciseView(record: exercise) } label: {
-                            HStack(spacing: 13) {
-                                Text("\(index + 1)").font(.headline.bold()).foregroundStyle(SitePalette.indigo)
-                                    .frame(width: 44, height: 44).background(SitePalette.indigo.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text("Exercice \(index + 1)").font(.headline).foregroundStyle(.primary)
-                                    Text(state?.solved == true ? "Réussi" : (state?.attempts ?? 0) > 0 ? "Déjà essayé" : "À découvrir")
-                                        .font(.caption).foregroundStyle(state?.solved == true ? Color.green : Color.secondary)
-                                }
-                                Spacer()
-                                Image(systemName: state?.solved == true ? "checkmark.circle.fill" : "arrow.right")
-                                    .foregroundStyle(state?.solved == true ? Color.green : SitePalette.indigo)
-                            }.padding(16).modifier(SiteCard())
-                        }.buttonStyle(.plain)
-                    }
-                    if !consultables.isEmpty {
-                        HStack { Text("À consulter").font(.title3.bold()); Spacer(); SiteBadge(title: "\(consultables.count) contenu\(consultables.count > 1 ? "s" : "")", icon: "book") }
-                        ForEach(Array(consultables.enumerated()), id: \.offset) { _, record in
+                    ForEach(Array(paliers.enumerated()), id: \.offset) { _, palier in
+                        if !palier.records.isEmpty {
                             VStack(alignment: .leading, spacing: 12) {
-                                SiteBadge(title: typeLabel(record.exercise.type), icon: "doc.text")
-                                if !record.exercise.image.isEmpty { CourseImageView(name: record.exercise.image) }
-                                MathOrTextView(text: record.exercise.enonce)
-                                if !record.exercise.correction.isEmpty {
-                                    Divider()
-                                    Label("La correction", systemImage: "checkmark.circle.fill").font(.subheadline.bold()).foregroundStyle(SitePalette.indigo)
-                                    MathOrTextView(text: record.exercise.correction)
+                                HStack(spacing: 8) {
+                                    Text(palier.badge).font(.headline)
+                                    Text(palier.titre).font(.headline).foregroundStyle(SitePalette.indigo)
+                                    Spacer()
+                                    Text("\(palier.records.count)").font(.caption.bold()).foregroundStyle(SitePalette.indigo)
+                                        .padding(8).background(SitePalette.indigo.opacity(0.12), in: Circle())
                                 }
-                                if !record.exercise.aide.isEmpty { MathOrTextView(text: record.exercise.aide, font: .subheadline) }
-                            }.frame(maxWidth: .infinity, alignment: .leading).padding(17).modifier(SiteCard())
+                                ForEach(Array(palier.records.enumerated()), id: \.offset) { index, exercise in
+                                    CarteExerciceNotion(record: exercise, numero: index + 1)
+                                }
+                            }.padding(17).modifier(SiteCard())
                         }
                     }
                     Label("Progression enregistrée sur cet appareil, sans synchronisation avec le site.", systemImage: "iphone")
@@ -1873,10 +1904,48 @@ struct TopicExerciseView: View {
                     return ExerciseRecord(exercise: displayed, source: file.fichier, identity: identity, alternatives: alternatives)
                 }
             }
-            exercises = found.filter { supportedExercise($0.exercise) }
+            exercises = found.filter { !supportedCourse($0.exercise) }
             courses = found.filter { supportedCourse($0.exercise) }
-            consultables = found.filter { !supportedExercise($0.exercise) && !supportedCourse($0.exercise) }
         } catch { message = "Impossible de charger les exercices inclus dans l’application." }
+    }
+}
+
+// Carte d'un exercice dans la page de la notion : jouable, ou en consultation
+// (figures à tracer, Python…) ; le numéro suit les paliers, comme sur le site.
+struct CarteExerciceNotion: View {
+    @EnvironmentObject private var progress: LocalProgress
+    let record: ExerciseRecord
+    let numero: Int
+    var body: some View {
+        let state = progress.records[record.source + "|" + record.identity]
+        if supportedExercise(record.exercise) {
+            NavigationLink { NativeExerciseView(record: record) } label: {
+                HStack(spacing: 13) {
+                    Text("\(numero)").font(.headline.bold()).foregroundStyle(SitePalette.indigo)
+                        .frame(width: 44, height: 44).background(SitePalette.indigo.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Exercice \(numero)").font(.headline).foregroundStyle(.primary)
+                        Text(state?.solved == true ? "Réussi" : (state?.attempts ?? 0) > 0 ? "Déjà essayé" : "À découvrir")
+                            .font(.caption).foregroundStyle(state?.solved == true ? Color.green : Color.secondary)
+                    }
+                    Spacer()
+                    Image(systemName: state?.solved == true ? "checkmark.circle.fill" : "arrow.right")
+                        .foregroundStyle(state?.solved == true ? Color.green : SitePalette.indigo)
+                }.padding(16).modifier(SiteCard())
+            }.buttonStyle(.plain)
+        } else {
+            VStack(alignment: .leading, spacing: 12) {
+                SiteBadge(title: typeLabel(record.exercise.type), icon: "doc.text")
+                if !record.exercise.image.isEmpty { CourseImageView(name: record.exercise.image) }
+                MathOrTextView(text: record.exercise.enonce)
+                if !record.exercise.correction.isEmpty {
+                    Divider()
+                    Label("La correction", systemImage: "checkmark.circle.fill").font(.subheadline.bold()).foregroundStyle(SitePalette.indigo)
+                    MathOrTextView(text: record.exercise.correction)
+                }
+                if !record.exercise.aide.isEmpty { MathOrTextView(text: record.exercise.aide, font: .subheadline) }
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(17).modifier(SiteCard())
+        }
     }
 }
 
@@ -2217,6 +2286,7 @@ struct LocalAttempt: Codable { var attempts: Int; var solved: Bool }
     init() {
         favorites = Set(UserDefaults.standard.stringArray(forKey: "local.favorites.v1") ?? [])
         videosVues = Set(UserDefaults.standard.stringArray(forKey: "local.videos.v1") ?? [])
+        annonceVueID = UserDefaults.standard.string(forKey: "local.annonce.vu")
         lastChapterID = UserDefaults.standard.string(forKey: lastChapterKey)
         if let data = UserDefaults.standard.data(forKey: "local.progress.v1"),
            let value = try? JSONDecoder().decode([String: LocalAttempt].self, from: data) { records = value }
@@ -2227,8 +2297,11 @@ struct LocalAttempt: Codable { var attempts: Int; var solved: Bool }
         videosVues.insert(id)
         UserDefaults.standard.set(Array(videosVues).sorted(), forKey: "local.videos.v1")
     }
-    var derniereAnnonceVue: String? { UserDefaults.standard.string(forKey: "local.annonce.vu") }
-    func marquerAnnonceVue(_ id: String) { UserDefaults.standard.set(id, forKey: "local.annonce.vu") }
+    func marquerAnnonceVue(_ id: String) {
+        annonceVueID = id
+        UserDefaults.standard.set(id, forKey: "local.annonce.vu")
+    }
+    @Published private(set) var annonceVueID: String?
     func record(key: String, correct: Bool) {
         var item = records[key] ?? LocalAttempt(attempts: 0, solved: false)
         item.attempts += 1; item.solved = item.solved || correct; records[key] = item
