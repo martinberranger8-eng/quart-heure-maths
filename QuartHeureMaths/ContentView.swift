@@ -1791,10 +1791,9 @@ struct DefiView: View {
                 }
             }.frame(maxWidth: 700).padding(16).padding(.bottom, 22)
         }.background(SiteBackground())
-        .overlay {
-            if celebration { PleinEcranSucces(titre: "Excellent !", sousTitre: "Défi du jour réussi", onFermer: { celebration = false }) }
+        .fullScreenCover(isPresented: $celebration) {
+            PleinEcranSucces(titre: "Excellent !", sousTitre: "Défi du jour réussi", onFermer: { celebration = false })
         }
-        .animation(.easeInOut(duration: 0.3), value: celebration)
         .onAppear { charger() }
     }
     private func charger() {
@@ -3517,8 +3516,6 @@ struct TopicExerciseView: View {
     @State private var groupesAuto: [GroupeAutomatisme] = []
     @State private var confettis = false
     @State private var confettisJoue = false
-    @State private var flashSucces = false
-    @State private var dernierSolvedLocal = -1
     @State private var loading = true
     @State private var message: String?
     var body: some View {
@@ -3691,14 +3688,8 @@ struct TopicExerciseView: View {
         }.background(SiteBackground())
         .navigationTitle(topic).navigationBarTitleDisplayMode(.inline)
         .task { await load() }
-        .onReceive(progress.$records) { _ in verifierConfettis(); verifierFlash() }
-        .overlay {
-            ZStack {
-                if confettis && !flashSucces { ConfettisView().allowsHitTesting(false) }
-                if flashSucces { PleinEcranSucces(titre: "Bravo !", sousTitre: "Exercice réussi", onFermer: { flashSucces = false }) }
-            }
-            .animation(.easeInOut(duration: 0.3), value: flashSucces)
-        }
+        .onReceive(progress.$records) { _ in verifierConfettis() }
+        .overlay(alignment: .top) { if confettis { ConfettisView().allowsHitTesting(false) } }
         }
     }
     private func verifierConfettis() {
@@ -3708,15 +3699,6 @@ struct TopicExerciseView: View {
         confettisJoue = true
         confettis = true
         Task { try? await Task.sleep(nanoseconds: 2_600_000_000); confettis = false }
-    }
-    // 🎉 À chaque exercice réussi dans la notion : célébration plein écran façon Duolingo.
-    private func verifierFlash() {
-        let solved = exercises.filter { progress.records[$0.source + "|" + $0.identity]?.solved == true }.count
-        let ancien = dernierSolvedLocal
-        dernierSolvedLocal = solved
-        guard ancien >= 0, solved > ancien else { return }
-        flashSucces = true
-        Task { try? await Task.sleep(nanoseconds: 2_400_000_000); flashSucces = false }
     }
     private func load() async {
         defer { loading = false }
@@ -4142,6 +4124,7 @@ struct PleinEcranSucces: View {
     @State private var brillance = false
     var body: some View {
         ZStack {
+            Color.black.ignoresSafeArea()
             Rectangle().fill(.ultraThinMaterial).ignoresSafeArea()
             LinearGradient(colors: [Color(red: 0.10, green: 0.60, blue: 0.32).opacity(0.26), Color(red: 0.95, green: 0.50, blue: 0.10).opacity(0.18)],
                            startPoint: .top, endPoint: .bottom).ignoresSafeArea()
@@ -4168,7 +4151,7 @@ struct PleinEcranSucces: View {
                     .foregroundStyle(LinearGradient(colors: [Color(red: 1.0, green: 0.85, blue: 0.30), Color(red: 0.98, green: 0.55, blue: 0.10), Color(red: 1.0, green: 0.85, blue: 0.30)],
                                                     startPoint: brillance ? .topLeading : .bottomTrailing,
                                                     endPoint: brillance ? .bottomTrailing : .topLeading))
-                Text(sousTitre).font(.headline).foregroundStyle(.secondary)
+                Text(sousTitre).font(.headline).foregroundStyle(.white.opacity(0.8))
             }
             .padding(.bottom, 60)
             .scaleEffect(entre ? 1 : 0.6)
@@ -4230,6 +4213,7 @@ struct NativeExerciseView: View {
     @State private var completed: [Int: String] = [:]
     @State private var checked = false
     @State private var wasCorrect = false
+    @State private var celebration = false
     @State private var hint = false
     private var kind: String { exercise.type.lowercased() }
     private var choices: [String] { exercise.choix.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty } }
@@ -4370,6 +4354,10 @@ struct NativeExerciseView: View {
                         let retour = UINotificationFeedbackGenerator()
                         retour.notificationOccurred(wasCorrect ? .success : .warning)
                     }
+                    if wasCorrect {
+                        celebration = true
+                        Task { try? await Task.sleep(nanoseconds: 2_400_000_000); celebration = false }
+                    }
                 } label: {
                     Label("Vérifier ma réponse", systemImage: "checkmark.circle.fill")
                         .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 13)
@@ -4405,6 +4393,9 @@ struct NativeExerciseView: View {
             }
           }.frame(maxWidth: 760).padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 32)
         }.background(SiteBackground()).navigationTitle("Exercice").navigationBarTitleDisplayMode(.inline)
+        .fullScreenCover(isPresented: $celebration) {
+            PleinEcranSucces(titre: "Bravo !", sousTitre: "Exercice réussi", onFermer: { celebration = false })
+        }
     }
 }
 
