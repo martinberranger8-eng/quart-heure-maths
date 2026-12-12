@@ -812,6 +812,57 @@ struct ThemedTabRoot<Content: View>: View {
             if let taille = appearance.dynamicTextSize { base.dynamicTypeSize(taille) }
             else { base }
         }
+        .overlay(alignment: .topTrailing) { PastilleFlamme() }
+    }
+}
+
+// 🔥 La flamme des jours d'entraînement d'affilée, toujours visible en haut à droite.
+// Elle rebondit et s'entoure d'un halo à chaque fois que la série gagne un jour.
+struct PastilleFlamme: View {
+    @EnvironmentObject private var progress: LocalProgress
+    @State private var pulse = false
+    @State private var halo = false
+    @State private var dernier = -1
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: "flame.fill")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(Color(red: 0.95, green: 0.45, blue: 0.15))
+                .scaleEffect(pulse ? 1.55 : 1)
+                .offset(y: pulse ? -3 : 0)
+            Text("\(progress.streakJours)")
+                .font(.caption.bold()).monospacedDigit()
+                .foregroundStyle(progress.streakJours > 0 ? Color.primary : Color.secondary)
+        }
+        .padding(.horizontal, 11).padding(.vertical, 7)
+        .background(Capsule().fill(Color.primary.opacity(0.06)))
+        .overlay(Capsule().strokeBorder(Color.primary.opacity(0.10), lineWidth: 1))
+        .overlay {
+            if halo {
+                Capsule().strokeBorder(Color(red: 0.95, green: 0.45, blue: 0.15).opacity(0.55), lineWidth: 2.5)
+                    .scaleEffect(1.2).blur(radius: 2)
+            }
+        }
+        .scaleEffect(pulse ? 1.12 : 1)
+        .animation(.spring(response: 0.32, dampingFraction: 0.5), value: pulse)
+        .animation(.easeOut(duration: 0.9), value: halo)
+        .onAppear { dernier = progress.streakJours }
+        .onChange(of: progress.streakJours) { nouveau in
+            let ancien = dernier
+            dernier = nouveau
+            guard nouveau > ancien, ancien >= 0 else { return }
+            pulse = true
+            halo = true
+            if progress.haptics { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+            Task {
+                try? await Task.sleep(nanoseconds: 1_100_000_000)
+                pulse = false
+                halo = false
+            }
+        }
+        .padding(.top, 4).padding(.trailing, 10)
+        .accessibilityLabel("\(progress.streakJours) jours d’entraînement d’affilée")
+        .accessibilityIdentifier("streak.badge")
     }
 }
 
@@ -1234,9 +1285,6 @@ struct SettingsView: View {
                     Text("Le site").font(.title3.bold())
                     Link(destination: URL(string: "https://lequartheuremaths.fr/")!) {
                         settingsRow("Ouvrir le site", detail: "lequartheuremaths.fr", icon: "globe", external: true)
-                    }.buttonStyle(.plain).padding(14).modifier(SiteCard())
-                    ShareLink(item: URL(string: "https://martinberranger8-eng.github.io/quart-heure-maths-source/apps.json")!) {
-                        settingsRow("Partager l’app", detail: "La source SideStore / AltStore", icon: "square.and.arrow.up", external: false)
                     }.buttonStyle(.plain).padding(14).modifier(SiteCard())
                     Link(destination: URL(string: "mailto:contact@lequartheuremaths.fr?subject=Retour%20sur%20l%E2%80%99application%20iOS")!) {
                         settingsRow("Écrire un retour", detail: "Un bug, une idée, une remarque", icon: "envelope", external: true)
