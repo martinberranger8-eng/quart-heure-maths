@@ -1185,7 +1185,8 @@ struct BanqueDefis {
     private static func indexJour(_ gr: inout Generateur, count: Int, graineHier: UInt64) -> Int {
         var index = gr.entier(0, count - 1)
         if count > 1 {
-            let hier = Generateur(graineHier).entier(0, count - 1)
+            var gh = Generateur(graineHier)
+            let hier = gh.entier(0, count - 1)
             if index == hier { index = (index + 1) % count }
         }
         return index
