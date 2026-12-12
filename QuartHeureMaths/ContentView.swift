@@ -1376,7 +1376,7 @@ func dessinerMotif(_ ctx: inout GraphicsContext, size: CGSize, motif: String, in
     case "formules", "etoiles":
         let donnees = motif == "formules" ? MotifDecor.formules : MotifDecor.etoiles
         for d in donnees {
-            ctx.draw(Text(d.symbole).font(.system(size: d.taille, weight: .bold, design: motif == "formules" ? .serif : .rounded)).foregroundStyle(ink),
+            ctx.draw(Text(d.symbole).font(.system(size: d.taille, weight: .bold, design: motif == "formules" ? .serif : .rounded)).foregroundColor(ink),
                      at: CGPoint(x: d.x * size.width, y: d.y * size.height))
         }
     case "bulles":
