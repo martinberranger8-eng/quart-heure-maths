@@ -1674,7 +1674,6 @@ struct BanqueDefis {
     private static let niveau1ere: [DefiProbleme] = [defi1ere1, defi1ere2, defi1ere3, defi1ere4, defi1ere5, defi1ere6, defi1ere7, defi1ere8]
     private static let niveauTerminale: [DefiProbleme] = [defiTerm1, defiTerm2, defiTerm3, defiTerm4, defiTerm5, defiTerm6, defiTerm7, defiTerm8]
 }
-}
 
 // 🎯 L'écran du défi : énoncé, champ réponse, indice au bout de deux essais, solution, confettis.
 struct DefiView: View {
