@@ -353,6 +353,23 @@ struct RemoteManifest: Decodable {
     func variantData(_ fichier: String) -> Data? { data(forResource: fichier, subdirectory: "variants") }
     @Published var config = SiteConfig()
     private var documentsDecodes: [String: ExerciseDocument] = [:]
+    // 🚀 Préchauffage dès le lancement : tous les fichiers d'exercices sont décodés en
+    // arrière-plan (priorité basse), pour que chaque écran soit instantané, même la
+    // première fois — et en particulier l'onglet « Mon espace ».
+    func prechaufferExercices(fichiers: [ExerciseFile]) async {
+        let manquants = fichiers.filter { documentsDecodes[$0.fichier] == nil }
+        guard !manquants.isEmpty else { return }
+        let donnees: [(String, Data?)] = manquants.map { ($0.fichier, exerciseData($0.fichier)) }
+        let docs = await Task.detached(priority: .utility) { () -> [String: ExerciseDocument] in
+            var d: [String: ExerciseDocument] = [:]
+            for (fichier, donnee) in donnees {
+                guard let donnee, let doc = try? JSONDecoder().decode(ExerciseDocument.self, from: donnee) else { continue }
+                d[fichier] = doc
+            }
+            return d
+        }.value
+        for (fichier, doc) in docs { documentsDecodes[fichier] = doc }
+    }
     // Décode et garde en mémoire un fichier d'exercices (les fichiers « Mes automatismes » font
     // plusieurs Mo et sont relus pour chaque notion, la recherche et les séries).
     func decodedExercise(_ fichier: String) -> ExerciseDocument? {
@@ -997,7 +1014,12 @@ struct ContentView: View {
     var body: some View {
         NativeMathTabShell(selectedTab: $selectedTab, catalog: catalog, progress: progress, appearance: appearance)
             .ignoresSafeArea()
-            .task { await catalog.load() }
+            .task {
+                await catalog.load()
+                // 🚀 Le catalogue est prêt : on décode tout en arrière-plan maintenant,
+                // pour qu'aucun écran n'ait à le faire pendant la navigation.
+                await CatalogStore.shared.prechaufferExercices(fichiers: catalog.exerciseFiles)
+            }
             .fullScreenCover(item: $progress.feteSerie) { fete in
                 PleinEcranSucces(titre: fete.titre, sousTitre: "Continue comme ça, la flamme grandit !",
                                  symbole: "flame.fill", couleur: Color(red: 0.95, green: 0.45, blue: 0.15),
@@ -1148,16 +1170,25 @@ struct DefiProbleme {
 struct BanqueDefis {
     // Défis ajustés à distance (config.json de l'API phase 1) : prioritaires sur la banque intégrée.
     static var surcharge: [String: [DefiDistance]] = [:]
-    static func probleme(niveau: String, graine: UInt64) -> (enonce: String, reponse: String, indice: String, explication: String)? {
+    static func probleme(niveau: String, graine: UInt64, graineHier: UInt64 = 0) -> (enonce: String, reponse: String, indice: String, explication: String)? {
+        var gr = Generateur(graine)
         if let listeDistance = surcharge[niveau], !listeDistance.isEmpty {
-            var gr = Generateur(graine)
-            let choisi = listeDistance[gr.entier(0, listeDistance.count - 1)]
+            let choisi = listeDistance[indexJour(&gr, count: listeDistance.count, graineHier: graineHier)]
             return (choisi.enonce, choisi.reponse, choisi.indice, choisi.explication)
         }
         guard let liste = parNiveau[niveau], !liste.isEmpty else { return nil }
-        var gr = Generateur(graine)
         var gv = Generateur(graine &+ 0x5DEECE66D)
-        return liste[gr.entier(0, liste.count - 1)].genere(&gv)
+        return liste[indexJour(&gr, count: liste.count, graineHier: graineHier)].genere(&gv)
+    }
+    // Le défi change TOUS les jours : l'index du jour n'est jamais celui d'hier
+    // (déterministe quand même — la même date donne le même problème pour tout le monde).
+    private static func indexJour(_ gr: inout Generateur, count: Int, graineHier: UInt64) -> Int {
+        var index = gr.entier(0, count - 1)
+        if count > 1 {
+            let hier = Generateur(graineHier).entier(0, count - 1)
+            if index == hier { index = (index + 1) % count }
+        }
+        return index
     }
     static let parNiveau: [String: [DefiProbleme]] = [
         "6e": niveau6e, "5e": niveau5e, "4e": niveau4e, "3e": niveau3e,
@@ -1852,7 +1883,10 @@ struct DefiView: View {
         if dejaFait { resolu = true }
         var graine: UInt64 = 0
         for octet in cleJour.utf8 { graine = graine &* 6364136223846793005 &+ UInt64(octet) }
-        guard let probleme = BanqueDefis.probleme(niveau: niveau.id, graine: graine) else { return }
+        let cleHier = LocalProgress.cleJour(Calendar.current.date(byAdding: .day, value: -1, to: Date()) ?? Date()) + "|" + niveau.id
+        var graineHier: UInt64 = 0
+        for octet in cleHier.utf8 { graineHier = graineHier &* 6364136223846793005 &+ UInt64(octet) }
+        guard let probleme = BanqueDefis.probleme(niveau: niveau.id, graine: graine, graineHier: graineHier) else { return }
         enonce = probleme.enonce
         reponseAttendue = probleme.reponse
         indice = probleme.indice
@@ -4807,7 +4841,7 @@ struct MySpaceView: View {
         let manquants = fichiers.filter { docs[$0.fichier] == nil }
         if !manquants.isEmpty {
             let donnees: [(String, Data?)] = manquants.map { ($0.fichier, CatalogStore.shared.exerciseData($0.fichier)) }
-            let (docsCalcules, cartesCalculees) = await Task.detached(priority: .userInitiated) {
+            let (docsCalcules, cartesCalculees) = await Task.detached(priority: .utility) {
                 var d: [String: ExerciseDocument] = [:]
                 var c: [String: [CarteExercise]] = [:]
                 for (fichier, donnee) in donnees {
