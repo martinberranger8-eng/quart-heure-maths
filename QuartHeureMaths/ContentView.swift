@@ -939,7 +939,7 @@ enum SitePalette {
 struct SurpriseCible: Identifiable {
     let id = UUID()
     let label: String
-    let file: ExerciseFile
+    let files: [ExerciseFile]
 }
 
 struct SiteHomeView: View {
@@ -948,7 +948,6 @@ struct SiteHomeView: View {
     @EnvironmentObject private var progress: LocalProgress
     @Environment(\.colorScheme) private var scheme
     @Environment(\.scenePhase) private var scenePhase
-    @State private var surprise: SurpriseCible? = nil
     private var isDark: Bool { scheme == .dark }
     // Salutation selon l'heure, comme un bonjour à l'arrivée.
     private var salutation: String {
@@ -968,7 +967,6 @@ struct SiteHomeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: appearance.compactCards ? 18 : 26) {
                 hero
-                boutonSurprise
                 if let annonce = catalog.annonce, progress.annonceVueID != annonce.id { bandeauAnnonce(annonce) }
                 if let chapter = resumeChapter { resumeCard(chapter) }
                 levelGroup("Collège", subtitle: "Construis des bases solides", levels: Array(Level.all.prefix(4)), tint: SitePalette.violet)
@@ -977,16 +975,6 @@ struct SiteHomeView: View {
                     .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
             }.frame(maxWidth: 950).padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 32)
         }.background(SiteBackground())
-        .sheet(item: $surprise) { cible in
-            NavigationStack {
-                TopicExerciseView(topic: cible.label, files: [cible.file], videos: [])
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("Fermer") { surprise = nil }
-                        }
-                    }
-            }
-        }
         .onChange(of: scenePhase) { phase in
             // À chaque retour dans l'application : le contenu suit le site en continu.
             if phase == .active { Task { await catalog.reloadRemote() } }
@@ -1056,30 +1044,6 @@ struct SiteHomeView: View {
                     .padding(.horizontal, 12).padding(.vertical, 8).modifier(GlassHero())
             }.padding(.vertical, 30).padding(.horizontal, 26)
         }.clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-    }
-    // 🎲 Carte « Surprise-moi » : une notion au hasard dans tout le site.
-    private var boutonSurprise: some View {
-        Button { tirerSurprise() } label: {
-            HStack(spacing: 14) {
-                Text("🎲").font(.system(size: 28))
-                    .frame(width: 50, height: 50).background(SitePalette.indigo.opacity(0.12), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Surprise-moi").font(.headline).foregroundStyle(.primary)
-                    Text("Une notion au hasard, dans tout le site").font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 2)
-                Image(systemName: "dice.fill").font(.headline).foregroundStyle(SitePalette.indigo)
-            }.padding(16).modifier(SiteCard())
-        }.buttonStyle(.plain)
-    }
-    private func tirerSurprise() {
-        let fichiers = catalog.exerciseFiles.filter { !estRemediation($0.chapitre) }.shuffled()
-        for file in fichiers where !file.sousParties.isEmpty {
-            if let label = file.sousParties.randomElement()?.label {
-                surprise = SurpriseCible(label: label, file: file)
-                return
-            }
-        }
     }
     private func resumeCard(_ chapter: Chapter) -> some View {
         NavigationLink { ChapterView(chapter: chapter, exerciseFiles: catalog.exerciseFiles) } label: {
@@ -1707,6 +1671,7 @@ struct LevelView: View {
     @EnvironmentObject private var progress: LocalProgress
     @State private var stats: [String: NotionCounts] = [:]
     @State private var search = ""
+    @State private var surprise: SurpriseCible? = nil
     @State private var selectedSection: String? = nil
     private var sections: [String] {
         var seen = Set<String>()
@@ -1732,6 +1697,7 @@ struct LevelView: View {
                         bandeauEntree
                     }.buttonStyle(.plain)
                 }
+                if !cartesChapitres.isEmpty { carteSurprise }
                 if chapters.isEmpty {
                     Text("Les cours de ce niveau arrivent progressivement.")
                         .frame(maxWidth: .infinity, alignment: .leading).padding(20).modifier(SiteCard())
@@ -1775,7 +1741,46 @@ struct LevelView: View {
         }
         .background(SiteBackground())
         .navigationTitle(level.name).navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $surprise) { cible in
+            NavigationStack {
+                TopicExerciseView(topic: cible.label, files: cible.files, videos: [])
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Fermer") { surprise = nil }
+                        }
+                    }
+            }
+        }
         .task { computeStats() }
+    }
+    // 🎲 Carte « Surprend-moi » : une notion au hasard dans ce niveau.
+    private var carteSurprise: some View {
+        Button { tirerSurprise() } label: {
+            HStack(spacing: 14) {
+                Text("🎲").font(.system(size: 28))
+                    .frame(width: 50, height: 50).background(SitePalette.indigo.opacity(0.12), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Surprend-moi").font(.headline).foregroundStyle(.primary)
+                    Text("Une notion au hasard en \(level.name)").font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 2)
+                Image(systemName: "dice.fill").font(.headline).foregroundStyle(SitePalette.indigo)
+            }.padding(16).modifier(SiteCard())
+        }.buttonStyle(.plain)
+        .accessibilityIdentifier("level.surprise")
+    }
+    // Le tirage reste dans le niveau : chapitres ordinaires (hors « Mes automatismes »),
+    // notions avec exercices, hors questions flash.
+    private func tirerSurprise() {
+        for chapter in cartesChapitres.shuffled() {
+            let fichiers = files(for: chapter)
+            guard !fichiers.isEmpty else { continue }
+            for topic in chapter.sousParties.filter({ !estNotionAuto($0.label) }).shuffled() {
+                guard fichiers.contains(where: { $0.sousParties.contains { $0.label == topic.label } }) else { continue }
+                surprise = SurpriseCible(label: topic.label, files: fichiers)
+                return
+            }
+        }
     }
     private var bandeauEntree: some View {
         HStack(spacing: 14) {
