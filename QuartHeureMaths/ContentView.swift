@@ -507,6 +507,22 @@ struct AccentTheme: Identifiable {
                     heroTop: (124/255, 45/255, 18/255), heroBottom: (220/255, 90/255, 18/255)),
         AccentTheme(id: "rose", name: "Rose", light: (190/255, 24/255, 93/255), dark: (249/255, 168/255, 212/255),
                     heroTop: (112/255, 11/255, 55/255), heroBottom: (200/255, 42/255, 100/255)),
+        AccentTheme(id: "emeraude", name: "Émeraude", light: (13/255, 148/255, 136/255), dark: (94/255, 234/255, 212/255),
+                    heroTop: (17/255, 94/255, 89/255), heroBottom: (16/255, 163/255, 127/255)),
+        AccentTheme(id: "menthe", name: "Menthe", light: (22/255, 163/255, 74/255), dark: (134/255, 239/255, 172/255),
+                    heroTop: (6/255, 78/255, 59/255), heroBottom: (34/255, 197/255, 94/255)),
+        AccentTheme(id: "ambre", name: "Ambre", light: (202/255, 138/255, 4/255), dark: (253/255, 224/255, 71/255),
+                    heroTop: (87/255, 60/255, 10/255), heroBottom: (234/255, 179/255, 8/255)),
+        AccentTheme(id: "cerise", name: "Cerise", light: (220/255, 38/255, 38/255), dark: (252/255, 165/255, 165/255),
+                    heroTop: (127/255, 29/255, 29/255), heroBottom: (220/255, 38/255, 38/255)),
+        AccentTheme(id: "prune", name: "Prune", light: (162/255, 28/255, 175/255), dark: (240/255, 171/255, 252/255),
+                    heroTop: (80/255, 7/255, 95/255), heroBottom: (168/255, 32/255, 180/255)),
+        AccentTheme(id: "bleuroi", name: "Bleu roi", light: (37/255, 99/255, 235/255), dark: (147/255, 197/255, 253/255),
+                    heroTop: (30/255, 58/255, 138/255), heroBottom: (59/255, 130/255, 246/255)),
+        AccentTheme(id: "moka", name: "Moka", light: (146/255, 92/255, 44/255), dark: (217/255, 169/255, 122/255),
+                    heroTop: (59/255, 37/255, 16/255), heroBottom: (146/255, 92/255, 44/255)),
+        AccentTheme(id: "ardoise", name: "Ardoise", light: (71/255, 85/255, 105/255), dark: (178/255, 190/255, 205/255),
+                    heroTop: (21/255, 32/255, 43/255), heroBottom: (71/255, 85/255, 105/255)),
     ]
     static func theme(id: String) -> AccentTheme { all.first { $0.id == id } ?? all[0] }
     func color(dark: Bool) -> Color {
@@ -532,6 +548,8 @@ struct BackgroundTheme: Identifiable {
     let flat: Bool
     let light: [Color]
     let dark: [Color]
+    // Motif dessiné par-dessus le fond (grille, points, symboles…), teinté avec la couleur choisie.
+    var pattern: String? = nil
     static let all: [BackgroundTheme] = [
         BackgroundTheme(id: "aurora", name: "Aurore", flat: false,
                         light: [Color(red: 237/255, green: 233/255, blue: 254/255), Color(red: 219/255, green: 234/255, blue: 254/255)],
@@ -545,6 +563,40 @@ struct BackgroundTheme: Identifiable {
         BackgroundTheme(id: "dusk", name: "Crépuscule", flat: false,
                         light: [Color(red: 253/255, green: 231/255, blue: 255/255), Color(red: 231/255, green: 224/255, blue: 255/255)],
                         dark: [Color(red: 27/255, green: 16/255, blue: 54/255), Color(red: 21/255, green: 18/255, blue: 51/255)]),
+        BackgroundTheme(id: "cahier", name: "Cahier", flat: false,
+                        light: [Color(red: 250/255, green: 250/255, blue: 253/255), Color(red: 241/255, green: 245/255, blue: 252/255)],
+                        dark: [Color(red: 16/255, green: 18/255, blue: 32/255), Color(red: 12/255, green: 14/255, blue: 28/255)],
+                        pattern: "grille"),
+        BackgroundTheme(id: "points", name: "Points", flat: true,
+                        light: [Color(red: 238/255, green: 241/255, blue: 250/255)],
+                        dark: [Color(red: 20/255, green: 21/255, blue: 40/255)],
+                        pattern: "points"),
+        BackgroundTheme(id: "millimetre", name: "Millimétré", flat: false,
+                        light: [Color(red: 249/255, green: 250/255, blue: 253/255), Color(red: 244/255, green: 247/255, blue: 252/255)],
+                        dark: [Color(red: 15/255, green: 17/255, blue: 34/255), Color(red: 13/255, green: 15/255, blue: 30/255)],
+                        pattern: "millimetre"),
+        BackgroundTheme(id: "rayures", name: "Rayures", flat: true,
+                        light: [Color(red: 237/255, green: 240/255, blue: 250/255)],
+                        dark: [Color(red: 19/255, green: 20/255, blue: 40/255)],
+                        pattern: "rayures"),
+        BackgroundTheme(id: "formules", name: "Formules", flat: false,
+                        light: [Color(red: 246/255, green: 246/255, blue: 252/255), Color(red: 238/255, green: 240/255, blue: 252/255)],
+                        dark: [Color(red: 18/255, green: 18/255, blue: 40/255), Color(red: 14/255, green: 14/255, blue: 34/255)],
+                        pattern: "formules"),
+        BackgroundTheme(id: "etoiles", name: "Étoiles", flat: false,
+                        light: [Color(red: 240/255, green: 244/255, blue: 255/255), Color(red: 233/255, green: 239/255, blue: 252/255)],
+                        dark: [Color(red: 10/255, green: 12/255, blue: 30/255), Color(red: 7/255, green: 9/255, blue: 24/255)],
+                        pattern: "etoiles"),
+        BackgroundTheme(id: "bulles", name: "Bulles", flat: false,
+                        light: [Color(red: 238/255, green: 247/255, blue: 246/255), Color(red: 233/255, green: 243/255, blue: 252/255)],
+                        dark: [Color(red: 16/255, green: 22/255, blue: 38/255), Color(red: 13/255, green: 18/255, blue: 32/255)],
+                        pattern: "bulles"),
+        BackgroundTheme(id: "foret", name: "Forêt", flat: false,
+                        light: [Color(red: 217/255, green: 249/255, blue: 231/255), Color(red: 209/255, green: 245/255, blue: 224/255)],
+                        dark: [Color(red: 6/255, green: 34/255, blue: 24/255), Color(red: 4/255, green: 26/255, blue: 18/255)]),
+        BackgroundTheme(id: "peche", name: "Pêche", flat: false,
+                        light: [Color(red: 255/255, green: 237/255, blue: 226/255), Color(red: 255/255, green: 228/255, blue: 214/255)],
+                        dark: [Color(red: 38/255, green: 20/255, blue: 12/255), Color(red: 30/255, green: 15/255, blue: 9/255)]),
     ]
     static func theme(id: String) -> BackgroundTheme { all.first { $0.id == id } ?? all[0] }
     func colors(dark: Bool) -> [Color] { dark ? self.dark : self.light }
@@ -570,12 +622,18 @@ struct IconOption: Identifiable {
     @Published private(set) var iconStyle: String
     @Published private(set) var decorations: Bool
     @Published private(set) var compactCards: Bool
+    @Published private(set) var textSizeID: String
+    @Published private(set) var roundedCards: Bool
+    @Published private(set) var cardShadows: Bool
     private let themeKey = "appearance.theme"
     private let accentKey = "appearance.accent"
     private let backgroundKey = "appearance.background"
     private let iconKey = "appearance.icon"
     private let decorationsKey = "appearance.decorations"
     private let compactKey = "appearance.compact"
+    private let textSizeKey = "appearance.textsize"
+    private let roundedKey = "appearance.rounded"
+    private let shadowsKey = "appearance.shadows"
     private init() {
         let defaults = UserDefaults.standard
         let savedTheme = defaults.string(forKey: themeKey) ?? "automatic"
@@ -588,6 +646,10 @@ struct IconOption: Identifiable {
         iconStyle = IconOption.all.contains { $0.id == savedIcon } ? savedIcon : IconOption.hivernale.id
         decorations = defaults.object(forKey: decorationsKey) as? Bool ?? true
         compactCards = defaults.object(forKey: compactKey) as? Bool ?? false
+        let savedText = defaults.string(forKey: textSizeKey) ?? "system"
+        textSizeID = ["system", "petit", "moyen", "grand", "tresgrand"].contains(savedText) ? savedText : "system"
+        roundedCards = defaults.object(forKey: roundedKey) as? Bool ?? true
+        cardShadows = defaults.object(forKey: shadowsKey) as? Bool ?? true
     }
     func select(_ value: String) {
         guard ["automatic", "light", "dark"].contains(value) else { return }
@@ -621,6 +683,29 @@ struct IconOption: Identifiable {
         compactCards.toggle()
         UserDefaults.standard.set(compactCards, forKey: compactKey)
     }
+    func selectTextSize(_ id: String) {
+        guard ["system", "petit", "moyen", "grand", "tresgrand"].contains(id) else { return }
+        UserDefaults.standard.set(id, forKey: textSizeKey)
+        textSizeID = id
+    }
+    func toggleRoundedCards() {
+        roundedCards.toggle()
+        UserDefaults.standard.set(roundedCards, forKey: roundedKey)
+    }
+    func toggleCardShadows() {
+        cardShadows.toggle()
+        UserDefaults.standard.set(cardShadows, forKey: shadowsKey)
+    }
+    // Taille du texte appliquée à toute l'app : nil = suit le réglage de l'appareil.
+    var dynamicTextSize: DynamicTypeSize? {
+        switch textSizeID {
+        case "petit": return .small
+        case "moyen": return .medium
+        case "grand": return .large
+        case "tresgrand": return .xLarge
+        default: return nil
+        }
+    }
     // L'icône choisie est conservée ; couleurs et options reviennent aux réglages d'origine.
     func resetAppearance() {
         select("automatic")
@@ -628,6 +713,9 @@ struct IconOption: Identifiable {
         selectBackground(BackgroundTheme.all[0].id)
         if decorations != true { toggleDecorations() }
         if compactCards != false { toggleCompact() }
+        selectTextSize("system")
+        if roundedCards != true { toggleRoundedCards() }
+        if cardShadows != true { toggleCardShadows() }
     }
     var scheme: ColorScheme? {
         switch selection { case "light": return .light; case "dark": return .dark; default: return nil }
@@ -646,7 +734,11 @@ struct ThemedTabRoot<Content: View>: View {
     @ObservedObject var appearance: AppearanceController
     let content: Content
     var body: some View {
-        content.environmentObject(appearance).preferredColorScheme(appearance.scheme)
+        let base = content.environmentObject(appearance).preferredColorScheme(appearance.scheme)
+        Group {
+            if let taille = appearance.dynamicTextSize { base.dynamicTypeSize(taille) }
+            else { base }
+        }
     }
 }
 
@@ -1000,6 +1092,24 @@ struct SettingsView: View {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 10)], spacing: 12) {
                         ForEach(BackgroundTheme.all) { theme in backgroundCard(theme) }
                     }.padding(14).modifier(SiteCard())
+                    Text("Taille du texte").font(.title3.bold())
+                    VStack(spacing: 0) {
+                        HStack(spacing: 12) {
+                            Image(systemName: "textformat.size").foregroundStyle(SitePalette.indigo).frame(width: 38, height: 38).background(SitePalette.indigo.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Taille du texte").font(.subheadline.bold()).foregroundStyle(.primary)
+                                Text("S’applique à toute l’app").font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Picker("Taille du texte", selection: Binding(get: { appearance.textSizeID }, set: { appearance.selectTextSize($0) })) {
+                                Text("Système").tag("system")
+                                Text("Petit").tag("petit")
+                                Text("Moyen").tag("moyen")
+                                Text("Grand").tag("grand")
+                                Text("Très grand").tag("tresgrand")
+                            }.pickerStyle(.menu).labelsHidden().font(.subheadline.bold())
+                        }.padding(.vertical, 9).padding(.horizontal, 4)
+                    }.padding(12).modifier(SiteCard())
                     Text("Icône de l’app").font(.title3.bold())
                     VStack(alignment: .leading, spacing: 12) {
                         HStack(spacing: 18) {
@@ -1013,6 +1123,10 @@ struct SettingsView: View {
                         toggleRow("Formules décoratives", detail: "Petites formules flottantes sur l’accueil", icon: "sum", isOn: appearance.decorations) { appearance.toggleDecorations() }
                         Divider().padding(.leading, 54)
                         toggleRow("Cartes compactes", detail: "Plus de contenu à l’écran", icon: "square.grid.2x2", isOn: appearance.compactCards) { appearance.toggleCompact() }
+                        Divider().padding(.leading, 54)
+                        toggleRow("Coins arrondis", detail: "Désactive pour des cartes aux coins nets", icon: "rectangle.roundedtop", isOn: appearance.roundedCards) { appearance.toggleRoundedCards() }
+                        Divider().padding(.leading, 54)
+                        toggleRow("Ombres des cartes", detail: "Désactive pour un rendu plus plat", icon: "square.stack.3d.up", isOn: appearance.cardShadows) { appearance.toggleCardShadows() }
                     }.padding(12).modifier(SiteCard())
                     Button(role: .destructive) { appearance.resetAppearance() } label: {
                         Label("Réinitialiser l’apparence", systemImage: "arrow.counterclockwise")
@@ -1085,6 +1199,12 @@ struct SettingsView: View {
                     Group {
                         if theme.flat { Rectangle().fill(colors[0]) }
                         else { LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing) }
+                        if let motif = theme.pattern {
+                            Canvas { ctx, taille in
+                                var ctx = ctx
+                                dessinerMotif(&ctx, size: taille, motif: motif, ink: SitePalette.indigo.opacity(isDarkNow ? 0.16 : 0.12))
+                            }
+                        }
                     }
                     .frame(maxWidth: .infinity).frame(height: 62).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(SitePalette.indigo.opacity(selected ? 0.9 : 0.12), lineWidth: selected ? 3 : 1))
@@ -1197,6 +1317,77 @@ struct SheetHero: View {
     }
 }
 
+// Positions et tailles des motifs dessinés (fractions de l'écran, positions fixes).
+struct MotifDecor {
+    static let formules: [(x: CGFloat, y: CGFloat, symbole: String, taille: CGFloat)] = [
+        (0.10, 0.14, "π", 26), (0.34, 0.08, "∑", 20), (0.56, 0.18, "√", 23), (0.80, 0.10, "×", 26),
+        (0.92, 0.32, "÷", 20), (0.18, 0.44, "+", 23), (0.46, 0.40, "π", 18), (0.68, 0.54, "=", 21),
+        (0.88, 0.64, "√", 18), (0.10, 0.74, "∑", 19), (0.36, 0.84, "×", 22), (0.62, 0.88, "π", 20),
+        (0.84, 0.94, "+", 18)]
+    static let etoiles: [(x: CGFloat, y: CGFloat, symbole: String, taille: CGFloat)] = [
+        (0.08, 0.12, "✦", 16), (0.30, 0.07, "+", 14), (0.52, 0.16, "✦", 12), (0.74, 0.09, "•", 16),
+        (0.92, 0.20, "✦", 15), (0.16, 0.36, "+", 13), (0.42, 0.32, "•", 14), (0.64, 0.42, "✦", 17),
+        (0.86, 0.50, "+", 14), (0.10, 0.62, "✦", 13), (0.34, 0.72, "•", 15), (0.58, 0.80, "+", 14),
+        (0.80, 0.88, "✦", 16), (0.22, 0.92, "✦", 12)]
+    static let bulles: [(x: CGFloat, y: CGFloat, rayon: CGFloat)] = [
+        (0.12, 0.18, 22), (0.40, 0.10, 14), (0.68, 0.22, 28), (0.90, 0.12, 16),
+        (0.22, 0.46, 16), (0.52, 0.42, 24), (0.80, 0.52, 15), (0.10, 0.72, 26),
+        (0.38, 0.80, 15), (0.64, 0.86, 22), (0.90, 0.82, 14), (0.26, 0.96, 12)]
+}
+// Dessine un motif de fond : encre = couleur de l'app, opaque selon le thème clair ou sombre.
+func dessinerMotif(_ ctx: inout GraphicsContext, size: CGSize, motif: String, ink: Color) {
+    switch motif {
+    case "grille":
+        var path = Path()
+        var x: CGFloat = 0
+        while x <= size.width { path.move(to: CGPoint(x: x, y: 0)); path.addLine(to: CGPoint(x: x, y: size.height)); x += 26 }
+        var y: CGFloat = 0
+        while y <= size.height { path.move(to: CGPoint(x: 0, y: y)); path.addLine(to: CGPoint(x: size.width, y: y)); y += 26 }
+        ctx.stroke(path, with: .color(ink), lineWidth: 1)
+    case "points":
+        var y: CGFloat = 13
+        var ligne = 0
+        while y <= size.height {
+            var x: CGFloat = ligne % 2 == 0 ? 13 : 26
+            while x <= size.width { ctx.fill(Path(ellipseIn: CGRect(x: x - 1.6, y: y - 1.6, width: 3.2, height: 3.2)), with: .color(ink)); x += 26 }
+            y += 26; ligne += 1
+        }
+    case "millimetre":
+        var fin = Path(), fort = Path()
+        var x: CGFloat = 0
+        while x <= size.width {
+            if x.truncatingRemainder(dividingBy: 65) == 0 { fort.move(to: CGPoint(x: x, y: 0)); fort.addLine(to: CGPoint(x: x, y: size.height)) }
+            else { fin.move(to: CGPoint(x: x, y: 0)); fin.addLine(to: CGPoint(x: x, y: size.height)) }
+            x += 13
+        }
+        var y: CGFloat = 0
+        while y <= size.height {
+            if y.truncatingRemainder(dividingBy: 65) == 0 { fort.move(to: CGPoint(x: 0, y: y)); fort.addLine(to: CGPoint(x: size.width, y: y)) }
+            else { fin.move(to: CGPoint(x: 0, y: y)); fin.addLine(to: CGPoint(x: size.width, y: y)) }
+            y += 13
+        }
+        ctx.stroke(fin, with: .color(ink), lineWidth: 0.7)
+        ctx.stroke(fort, with: .color(ink), lineWidth: 1.4)
+    case "rayures":
+        var path = Path()
+        var x: CGFloat = -size.height
+        while x <= size.width { path.move(to: CGPoint(x: x, y: 0)); path.addLine(to: CGPoint(x: x + size.height, y: size.height)); x += 24 }
+        ctx.stroke(path, with: .color(ink), lineWidth: 6)
+    case "formules", "etoiles":
+        let donnees = motif == "formules" ? MotifDecor.formules : MotifDecor.etoiles
+        for d in donnees {
+            ctx.draw(Text(d.symbole).font(.system(size: d.taille, weight: .bold, design: motif == "formules" ? .serif : .rounded)).foregroundStyle(ink),
+                     at: CGPoint(x: d.x * size.width, y: d.y * size.height))
+        }
+    case "bulles":
+        for d in MotifDecor.bulles {
+            let cercle = Path(ellipseIn: CGRect(x: d.x * size.width - d.rayon, y: d.y * size.height - d.rayon, width: d.rayon * 2, height: d.rayon * 2))
+            ctx.stroke(cercle, with: .color(ink), lineWidth: 2.2)
+        }
+    default: break
+    }
+}
+
 // Visual language shared by the native level, chapter and exercise screens.
 struct SiteBackground: View {
     @EnvironmentObject private var appearance: AppearanceController
@@ -1204,17 +1395,25 @@ struct SiteBackground: View {
     var body: some View {
         let theme = BackgroundTheme.theme(id: appearance.backgroundID)
         let colors = theme.colors(dark: scheme == .dark)
+        let encre = appearance.accent.opacity(scheme == .dark ? 0.14 : 0.10)
         Group {
             if theme.flat { Rectangle().fill(colors[0]) }
             else { LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing) }
+            if let motif = theme.pattern {
+                Canvas { ctx, taille in
+                    var ctx = ctx
+                    dessinerMotif(&ctx, size: taille, motif: motif, ink: encre)
+                }
+            }
         }.ignoresSafeArea()
     }
 }
 struct SiteCard: ViewModifier {
+    @EnvironmentObject private var appearance: AppearanceController
     func body(content: Content) -> some View {
-        content.background(SitePalette.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(SitePalette.indigo.opacity(0.08), lineWidth: 1))
-            .shadow(color: SitePalette.indigo.opacity(0.08), radius: 14, x: 0, y: 6)
+        content.background(SitePalette.card, in: RoundedRectangle(cornerRadius: appearance.roundedCards ? 22 : 8, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: appearance.roundedCards ? 22 : 8, style: .continuous).stroke(SitePalette.indigo.opacity(0.08), lineWidth: 1))
+            .shadow(color: appearance.cardShadows ? SitePalette.indigo.opacity(0.08) : .clear, radius: appearance.cardShadows ? 14 : 0, x: 0, y: appearance.cardShadows ? 6 : 0)
     }
 }
 struct SiteBadge: View {
