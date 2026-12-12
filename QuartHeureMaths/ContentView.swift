@@ -923,9 +923,9 @@ struct NativeMathTabShell: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UITabBarController {
         let controller = UITabBarController()
         controller.delegate = context.coordinator
-        let home = UIHostingController(rootView: AnyView(ThemedTabRoot(appearance: appearance, progress: progress, content: HomeTabView(catalog: catalog).environmentObject(progress))))
-        let space = UIHostingController(rootView: AnyView(ThemedTabRoot(appearance: appearance, progress: progress, content: MySpaceView(catalog: catalog).environmentObject(progress))))
-        let settings = UIHostingController(rootView: AnyView(ThemedTabRoot(appearance: appearance, progress: progress, content: SettingsView(catalog: catalog).environmentObject(progress))))
+        let home = UIHostingController(rootView: ThemedTabRoot(appearance: appearance, progress: progress, content: HomeTabView(catalog: catalog).environmentObject(progress)))
+        let space = UIHostingController(rootView: ThemedTabRoot(appearance: appearance, progress: progress, content: MySpaceView(catalog: catalog).environmentObject(progress)))
+        let settings = UIHostingController(rootView: ThemedTabRoot(appearance: appearance, progress: progress, content: SettingsView(catalog: catalog).environmentObject(progress)))
         home.tabBarItem = UITabBarItem(title: "Accueil", image: UIImage(systemName: "house"), selectedImage: UIImage(systemName: "house.fill"))
         space.tabBarItem = UITabBarItem(title: "Mon espace", image: UIImage(systemName: "person.crop.circle"), selectedImage: UIImage(systemName: "person.crop.circle.fill"))
         settings.tabBarItem = UITabBarItem(title: "Réglages", image: UIImage(systemName: "gearshape"), selectedImage: UIImage(systemName: "gearshape.fill"))
@@ -1040,9 +1040,7 @@ struct SiteHomeView: View {
     @EnvironmentObject private var progress: LocalProgress
     @Environment(\.colorScheme) private var scheme
     @Environment(\.scenePhase) private var scenePhase
-    @State private var defi: DefiDuJour? = nil
     private var isDark: Bool { scheme == .dark }
-    private var defiFait: Bool { progress.defis.contains(LocalProgress.cleJour(Date())) }
     // Salutation selon l'heure, comme un bonjour à l'arrivée.
     private var salutation: String {
         let heure = Calendar.current.component(.hour, from: Date())
@@ -1063,23 +1061,12 @@ struct SiteHomeView: View {
                 hero
                 if let annonce = catalog.annonce, progress.annonceVueID != annonce.id { bandeauAnnonce(annonce) }
                 if let chapter = resumeChapter { resumeCard(chapter) }
-                carteDefi
                 levelGroup("Collège", subtitle: "Construis des bases solides", levels: Array(Level.all.prefix(4)), tint: SitePalette.violet)
                 levelGroup("Lycée", subtitle: "Continue à progresser", levels: Array(Level.all.dropFirst(4)), tint: SitePalette.orange)
                 Label("Les vidéos nécessitent une connexion Internet ; tes progrès restent sur cet appareil.", systemImage: "info.circle")
                     .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
             }.frame(maxWidth: 950).padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 32)
         }.background(SiteBackground())
-        .sheet(item: $defi) { cible in
-            NavigationStack {
-                TopicExerciseView(topic: cible.label, files: cible.files, videos: [], limite: 5, onTermine: { progress.marquerDefi(LocalProgress.cleJour(Date())) })
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("Fermer") { defi = nil }
-                        }
-                    }
-            }
-        }
         .onChange(of: scenePhase) { phase in
             // À chaque retour dans l'application : le contenu suit le site en continu.
             if phase == .active { Task { await catalog.reloadRemote() } }
@@ -1149,39 +1136,6 @@ struct SiteHomeView: View {
                     .padding(.horizontal, 12).padding(.vertical, 8).modifier(GlassHero())
             }.padding(.vertical, 30).padding(.horizontal, 26)
         }.clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-    }
-    // 🎯 Carte « Défi du jour » : une notion mystère, la même pour tous, choisie par la date.
-    private var carteDefi: some View {
-        Button { tirerDefi() } label: {
-            HStack(spacing: 14) {
-                Text(defiFait ? "🏆" : "🎯").font(.system(size: 28))
-                    .frame(width: 50, height: 50).background(SitePalette.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(defiFait ? "Défi réussi !" : "Défi du jour").font(.headline).foregroundStyle(.primary)
-                    Text(defiFait ? "La notion du jour est terminée — à demain !" : "Une notion mystère de 5 exercices t’attend").font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 2)
-                Image(systemName: defiFait ? "checkmark.seal.fill" : "target").font(.headline).foregroundStyle(SitePalette.orange)
-            }.padding(16).modifier(SiteCard())
-        }.buttonStyle(.plain)
-        .accessibilityIdentifier("home.defi")
-    }
-    // Le tirage est déterministe : la graine est la date, donc tout le monde a le même défi.
-    private func tirerDefi() {
-        var candidats: [(label: String, files: [ExerciseFile])] = []
-        for chapter in catalog.chapters where !estRemediation(chapter.chapitre) {
-            let fichiers = catalog.exerciseFiles.filter { $0.niveau == chapter.niveau && canonicalChapter($0.chapitre) == canonicalChapter(chapter.chapitre) }
-            guard !fichiers.isEmpty else { continue }
-            for topic in chapter.sousParties where !estNotionAuto(topic.label) {
-                guard fichiers.contains(where: { $0.sousParties.contains { $0.label == topic.label } }) else { continue }
-                candidats.append((topic.label, fichiers))
-            }
-        }
-        guard !candidats.isEmpty else { return }
-        var graine: UInt64 = 0
-        for octet in LocalProgress.cleJour(Date()).utf8 { graine = graine &* 6364136223846793005 &+ UInt64(octet) }
-        let choix = candidats[Int(graine % UInt64(candidats.count))]
-        defi = DefiDuJour(label: choix.label, files: choix.files)
     }
     private func resumeCard(_ chapter: Chapter) -> some View {
         NavigationLink { ChapterView(chapter: chapter, exerciseFiles: catalog.exerciseFiles) } label: {
@@ -1904,6 +1858,7 @@ struct LevelView: View {
     @State private var stats: [String: NotionCounts] = [:]
     @State private var search = ""
     @State private var surprise: SurpriseCible? = nil
+    @State private var defiCible: DefiDuJour? = nil
     @State private var selectedSection: String? = nil
     private var sections: [String] {
         var seen = Set<String>()
@@ -1930,6 +1885,7 @@ struct LevelView: View {
                     }.buttonStyle(.plain)
                 }
                 if !cartesChapitres.isEmpty { carteSurprise }
+                if !cartesChapitres.isEmpty { carteDefiNiveau }
                 if chapters.isEmpty {
                     Text("Les cours de ce niveau arrivent progressivement.")
                         .frame(maxWidth: .infinity, alignment: .leading).padding(20).modifier(SiteCard())
@@ -1983,6 +1939,16 @@ struct LevelView: View {
                     }
             }
         }
+        .sheet(item: $defiCible) { cible in
+            NavigationStack {
+                TopicExerciseView(topic: cible.label, files: cible.files, videos: [], limite: 1, paliersPermis: ["3", "C"], onTermine: { progress.marquerDefi(LocalProgress.cleJour(Date()) + "|" + level.id) })
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Fermer") { defiCible = nil }
+                        }
+                    }
+            }
+        }
         .task { computeStats() }
     }
     // 🎲 Carte « Surprend-moi » : une notion au hasard dans ce niveau.
@@ -2000,6 +1966,50 @@ struct LevelView: View {
             }.padding(16).modifier(SiteCard())
         }.buttonStyle(.plain)
         .accessibilityIdentifier("level.surprise")
+    }
+    // 🎯 Le défi du jour du niveau : un seul exercice compliqué (palier 3 ou C), le même pour tout le monde.
+    private var defiFaitNiveau: Bool {
+        progress.defis.contains(LocalProgress.cleJour(Date()) + "|" + level.id)
+    }
+    private var carteDefiNiveau: some View {
+        Button { tirerDefiNiveau() } label: {
+            HStack(spacing: 14) {
+                Text(defiFaitNiveau ? "🏆" : "🎯").font(.system(size: 28))
+                    .frame(width: 50, height: 50).background(SitePalette.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(defiFaitNiveau ? "Défi réussi !" : "Défi du jour").font(.headline).foregroundStyle(.primary)
+                    Text(defiFaitNiveau ? "L’exercice du jour est terminé — à demain !" : "Un exercice compliqué t’attend, le même pour tout le monde").font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 2)
+                Image(systemName: defiFaitNiveau ? "checkmark.seal.fill" : "target").font(.headline).foregroundStyle(SitePalette.orange)
+            }.padding(16).modifier(SiteCard())
+        }.buttonStyle(.plain)
+        .accessibilityIdentifier("level.defi")
+    }
+    // Le tirage est déterministe : la graine est la date + le niveau, et seules les notions
+    // qui proposent au moins un exercice dur (palier 3 ou C) sont candidates.
+    private func tirerDefiNiveau() {
+        var candidats: [(label: String, files: [ExerciseFile])] = []
+        for chapter in cartesChapitres {
+            let fichiers = files(for: chapter)
+            guard !fichiers.isEmpty else { continue }
+            for topic in chapter.sousParties where !estNotionAuto(topic.label) {
+                let dur = fichiers.contains { file in
+                    guard let decoded = CatalogStore.shared.decodedExercise(file.fichier) else { return false }
+                    return decoded.exercices.contains {
+                        canonicalChapter($0.sousPartie) == canonicalChapter(topic.label)
+                            && ["3", "C"].contains($0.palier ?? "1")
+                            && supportedExercise($0)
+                    }
+                }
+                if dur { candidats.append((topic.label, fichiers)) }
+            }
+        }
+        guard !candidats.isEmpty else { return }
+        var graine: UInt64 = 0
+        for octet in (LocalProgress.cleJour(Date()) + "|" + level.id).utf8 { graine = graine &* 6364136223846793005 &+ UInt64(octet) }
+        let choix = candidats[Int(graine % UInt64(candidats.count))]
+        defiCible = DefiDuJour(label: choix.label, files: choix.files)
     }
     // Le tirage reste dans le niveau : chapitres ordinaires (hors « Mes automatismes »),
     // notions avec exercices, hors questions flash.
@@ -2725,6 +2735,8 @@ struct TopicExerciseView: View {
     var tousLesFichiers: [ExerciseFile] = []
     // Défi du jour : borne le nombre d'exercices et signale la réussite.
     var limite: Int? = nil
+    // Défi du jour : ne garde que les exercices de ces paliers (3 et C = compliqués), si la notion en propose.
+    var paliersPermis: [String]? = nil
     var onTermine: (() -> Void)? = nil
     @State private var exercises: [ExerciseRecord] = []
     @State private var courses: [ExerciseRecord] = []
@@ -2941,6 +2953,10 @@ struct TopicExerciseView: View {
             }
             exercises = found.filter { !supportedCourse($0.exercise) }
             courses = found.filter { supportedCourse($0.exercise) }
+            if let paliersPermis {
+                let durs = exercises.filter { paliersPermis.contains($0.exercise.palier ?? "1") }
+                if !durs.isEmpty { exercises = durs }
+            }
             if let limite = limite { exercises = Array(exercises.prefix(limite)) }
             if estEntree {
                 // Comme le site : groupes par (palier, titre d'automatisme), hors cours et renforcement.
@@ -3772,7 +3788,7 @@ struct MySpaceView: View {
                         progressTile(value: "\(progress.videosVues.count)", title: "Vidéos vues", icon: "play.rectangle.fill")
                         progressTile(value: "\(progress.attemptCount)", title: "Tentatives", icon: "pencil")
                         progressTile(value: "\(progress.streakJours)", title: progress.streakJours > 1 ? "Jours d’affilée 🔥" : "Jour d’affilée 🔥", icon: "flame.fill")
-                        progressTile(value: "\(progress.defis.count)", title: "Défis réussis 🎯", icon: "target")
+                        progressTile(value: "\(Set(progress.defis.map { String($0.split(separator: "|").first ?? Substring($0)) }).count)", title: "Défis réussis 🎯", icon: "target")
                     }
                     Text("Cette semaine").font(.title3.bold())
                     HStack(spacing: 0) {
