@@ -1165,13 +1165,22 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 20) {
                                         SheetHero(title: "À ta façon", subtitle: "Personnalise ton expérience sur cet appareil.", icon: "slider.horizontal.3")
                     Text("Thème").font(.title3.bold())
-                    VStack(spacing: 0) {
-                        themeRow("Automatique", detail: "Suit l’appareil", icon: "circle.lefthalf.filled", value: "automatic")
-                        Divider().padding(.leading, 54)
-                        themeRow("Clair", detail: "Toujours lumineux", icon: "sun.max", value: "light")
-                        Divider().padding(.leading, 54)
-                        themeRow("Sombre", detail: "Plus doux le soir", icon: "moon", value: "dark")
-                    }.padding(12).modifier(SiteCard())
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack(spacing: 16) {
+                            HStack(spacing: 12) {
+                                dotApparence("light", icone: "sun.max.fill")
+                                dotApparence("automatic", icone: "circle.lefthalf.filled")
+                                dotApparence("dark", icone: "moon.fill")
+                            }
+                            .padding(.horizontal, 18).padding(.vertical, 12)
+                            .background(SitePalette.indigo.opacity(0.10), in: Capsule())
+                            Text(nomModeActuel).font(.subheadline.bold()).foregroundStyle(SitePalette.indigo)
+                            Spacer(minLength: 0)
+                        }
+                        Text("Trois positions : clair, automatique, sombre. Le point allumé montre le mode en cours.")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }.padding(14).modifier(SiteCard())
+                    .animation(.spring(response: 0.38, dampingFraction: 0.55), value: appearance.selection)
                     Text("Couleur de l’app").font(.title3.bold())
                     VStack(alignment: .leading, spacing: 12) {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 80), spacing: 8)], spacing: 10) {
@@ -1264,15 +1273,32 @@ struct SettingsView: View {
             .sheet(item: $legalPage) { page in LegalInfoView(page: page).preferredColorScheme(appearance.scheme) }
         }.tint(SitePalette.indigo)
     }
-    private func themeRow(_ title: String, detail: String, icon: String, value: String) -> some View {
-        Button { appearance.select(value) } label: {
-            HStack(spacing: 12) {
-                Image(systemName: icon).foregroundStyle(SitePalette.indigo).frame(width: 38, height: 38).background(SitePalette.indigo.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
-                VStack(alignment: .leading, spacing: 2) { Text(title).font(.subheadline.bold()).foregroundStyle(.primary); Text(detail).font(.caption).foregroundStyle(.secondary) }
-                Spacer()
-                Image(systemName: appearance.selection == value ? "checkmark.circle.fill" : "circle").foregroundStyle(appearance.selection == value ? SitePalette.indigo : Color.secondary)
-            }.padding(.vertical, 9).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityAddTraits(appearance.selection == value ? .isSelected : []).accessibilityIdentifier("theme.\(value)")
+    // 🎚 Le mode actuel, écrit à côté du bouton dot matrix.
+    private var nomModeActuel: String {
+        switch appearance.selection { case "light": return "Clair"; case "dark": return "Sombre"; default: return "Automatique" }
+    }
+    // Une position du sélecteur « dot matrix » : un point qui s'illumine quand il est actif.
+    private func dotApparence(_ value: String, icone: String) -> some View {
+        let actif = appearance.selection == value
+        return Button {
+            withAnimation(.spring(response: 0.38, dampingFraction: 0.55)) { appearance.select(value) }
+            if appearance.haptics { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+        } label: {
+            ZStack {
+                Circle().fill(SitePalette.indigo.opacity(actif ? 0.18 : 0))
+                    .frame(width: 34, height: 34)
+                    .scaleEffect(actif ? 1 : 0.4)
+                Circle().fill(actif ? SitePalette.indigo : SitePalette.indigo.opacity(0.22))
+                    .frame(width: actif ? 24 : 9, height: actif ? 24 : 9)
+                if actif {
+                    Image(systemName: icone).font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
+                }
+            }
+            .frame(width: 36, height: 36).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+            .accessibilityLabel(value == "light" ? "Clair" : value == "automatic" ? "Automatique" : "Sombre")
+            .accessibilityAddTraits(actif ? .isSelected : [])
+            .accessibilityIdentifier("theme.\(value)")
     }
     private func settingsRow(_ title: String, detail: String?, icon: String, external: Bool) -> some View {
         HStack(spacing: 12) {
