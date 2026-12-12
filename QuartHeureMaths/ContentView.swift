@@ -73,7 +73,7 @@ struct SiteConfig: Decodable, Equatable {
     }
 }
 struct ExerciseDocument: Decodable { let exercices: [Exercise] }
-struct ExerciseRecord { let exercise: Exercise; let source: String; let identity: String; let alternatives: [Exercise]; let original: Exercise? = nil }
+struct ExerciseRecord { let exercise: Exercise; let source: String; let identity: String; let alternatives: [Exercise]; var original: Exercise? = nil }
 // Un automatisme : exercices d'un même titre dans un palier donné.
 struct GroupeAutomatisme {
     let notion: String
