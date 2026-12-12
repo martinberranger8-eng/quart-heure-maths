@@ -154,13 +154,17 @@ func expressionsMathEgales(_ saisie: String, _ attendue: String) -> Bool? {
     do { a = try MathExpression.compile(saisie) } catch { return nil }
     var lettres = a.letters
     for l in b.letters where !a.letters.contains(l) { lettres.append(l) }
-    for _ in 0..<6 {
+    var succes = 0
+    for _ in 0..<10 {
         var env: [String: Double] = [:]
         for l in lettres { env[l] = 0.37 + Double.random(in: 0..<3) }
         guard let va = try? a.evaluate(env), let vb = try? b.evaluate(env), va.isFinite, vb.isFinite else { continue }
+        succes += 1
         if abs(va - vb) > 1e-7 * max(1, abs(va)) { return false }
     }
-    return true
+    // Il faut au moins 4 tirages concluants : si l'attendue n'est jamais évaluable
+    // (domaine vide, division par zéro…), on ne valide plus n'importe quelle saisie.
+    return succes >= 4
 }
 
 func evaluerExpression(_ source: String, env: [String: Double]) -> Double? {

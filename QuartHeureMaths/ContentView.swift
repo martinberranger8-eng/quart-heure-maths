@@ -73,7 +73,7 @@ struct SiteConfig: Decodable, Equatable {
     }
 }
 struct ExerciseDocument: Decodable { let exercices: [Exercise] }
-struct ExerciseRecord { let exercise: Exercise; let source: String; let identity: String; let alternatives: [Exercise] }
+struct ExerciseRecord { let exercise: Exercise; let source: String; let identity: String; let alternatives: [Exercise]; let original: Exercise? = nil }
 // Un automatisme : exercices d'un même titre dans un palier donné.
 struct GroupeAutomatisme {
     let notion: String
@@ -979,7 +979,7 @@ struct PastilleFlamme: View {
         .accessibilityIdentifier("streak.badge")
     }
     // Le nombre total d'exercices réussis sur l'app : la flamme réagit à chaque nouveau succès.
-    private var solvedTotal: Int { progress.records.values.filter { $0.solved }.count }
+    private var solvedTotal: Int { progress.solvedCount }
     @State private var pop = false
     @State private var etincelles: [Etincelle] = []
     @State private var dernierSolved = -1
@@ -1834,7 +1834,7 @@ struct DefiView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         TextField("Ta réponse…", text: $saisie)
                             .textFieldStyle(.roundedBorder)
-                            .keyboardType(reponseNumerique ? .decimalPad : .default)
+                            .keyboardType(reponseNumerique ? .numbersAndPunctuation : .default)
                             .accessibilityIdentifier("defi.saisie")
                         Button { verifier() } label: {
                             Label("Vérifier ma réponse", systemImage: "checkmark.circle.fill")
@@ -1875,7 +1875,7 @@ struct DefiView: View {
                     }.padding(17).frame(maxWidth: .infinity, alignment: .leading).modifier(SiteCard())
                 }
             }.frame(maxWidth: 700).padding(16).padding(.bottom, 22)
-        }.background(SiteBackground())
+        }.scrollIndicators(.hidden).background(SiteBackground())
         .overlay(alignment: .top) { if celebration { ConfettisView().allowsHitTesting(false) } }
         .onAppear { charger() }
     }
@@ -1954,7 +1954,7 @@ struct SiteHomeView: View {
                 Label("Les vidéos nécessitent une connexion Internet ; tes progrès restent sur cet appareil.", systemImage: "info.circle")
                     .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
             }.frame(maxWidth: 950).padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 32)
-        }.background(SiteBackground())
+        }.scrollIndicators(.hidden).background(SiteBackground())
         .onChange(of: scenePhase) { phase in
             // À chaque retour dans l'application : le contenu suit le site en continu.
             if phase == .active { Task { await catalog.reloadRemote() } }
@@ -2111,7 +2111,7 @@ struct SiteSearchView: View {
                     }.buttonStyle(.plain)
                 }
             }.frame(maxWidth: 760).padding(16)
-        }.background(SiteBackground()).accessibilityLabel("Résultats de recherche")
+        }.scrollIndicators(.hidden).background(SiteBackground()).accessibilityLabel("Résultats de recherche")
     }
 }
 
@@ -2251,7 +2251,7 @@ struct SettingsView: View {
                     }.padding(12).modifier(SiteCard())
                     Text("Le catalogue se met à jour automatiquement quand une nouvelle version est publiée ; les images restent incluses dans l’app. Les vidéos nécessitent une connexion Internet.").font(.footnote).foregroundStyle(.secondary)
                 }.frame(maxWidth: 700).padding(16).padding(.bottom, 22)
-            }.background(SiteBackground())
+            }.scrollIndicators(.hidden).background(SiteBackground())
             .navigationTitle("Réglages").navigationBarTitleDisplayMode(.inline)
         .onAppear { rappelActif = RappelsQuotidiens.actif; rappelHeure = RappelsQuotidiens.heure }
             .sheet(item: $legalPage) { page in LegalInfoView(page: page).preferredColorScheme(appearance.scheme) }
@@ -2477,7 +2477,7 @@ struct LegalInfoView: View {
                     }
                     Text("Les informations concernant le site peuvent évoluer : sa politique accessible depuis les réglages fait référence pour le site.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
                 }.frame(maxWidth: 700).padding(16).padding(.bottom, 20)
-            }.background(SiteBackground())
+            }.scrollIndicators(.hidden).background(SiteBackground())
             .navigationTitle(page == .mentions ? "Mentions légales" : "Données personnelles").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } } }
         }.tint(SitePalette.indigo)
@@ -2814,7 +2814,7 @@ struct LevelView: View {
                         .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
                 }
             }.frame(maxWidth: 760).padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 32)
-        }
+        }.scrollIndicators(.hidden)
         .background(SiteBackground())
         .navigationTitle(level.name).navigationBarTitleDisplayMode(.inline)
         .sheet(item: $surprise) { cible in
@@ -3202,7 +3202,7 @@ struct ChapterView: View {
                 if !estEntree && poolMarathon.count >= 3 { NavigationLink { MarathonView(titre: parts.title, pool: poolMarathon) } label: { carteMarathon }.buttonStyle(.plain) }
                 navigationChapitresVoisins
             }.frame(maxWidth: 760).padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 32)
-        }.background(SiteBackground()).navigationTitle(parts.title).navigationBarTitleDisplayMode(.inline)
+        }.scrollIndicators(.hidden).background(SiteBackground()).navigationTitle(parts.title).navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button { progress.toggleFavorite(chapter.id) } label: {
@@ -3429,7 +3429,7 @@ struct VideoPlayerView: View {
                         .font(.footnote).foregroundStyle(.secondary)
                 }.padding(14).modifier(SiteCard())
             }.frame(maxWidth: 700).padding(16)
-        }.background(SiteBackground()).navigationTitle("Vidéo").navigationBarTitleDisplayMode(.inline)
+        }.scrollIndicators(.hidden).background(SiteBackground()).navigationTitle("Vidéo").navigationBarTitleDisplayMode(.inline)
         .onAppear { progress.marquerVideoVue(videoID) }
     }
 }
@@ -3771,7 +3771,7 @@ struct TopicExerciseView: View {
                     }.buttonStyle(.plain)
                 }
             }.frame(maxWidth: 760).padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 32)
-        }.background(SiteBackground())
+        }.scrollIndicators(.hidden).background(SiteBackground())
         .navigationTitle(topic).navigationBarTitleDisplayMode(.inline)
         .task { await load() }
         .onReceive(progress.$records) { _ in verifierConfettis() }
@@ -3832,6 +3832,7 @@ struct CarteExerciceNotion: View {
     @EnvironmentObject private var progress: LocalProgress
     let record: ExerciseRecord
     let numero: Int
+    @State private var montreCorrection = false
     var body: some View {
         let state = progress.records[record.source + "|" + record.identity]
         if supportedExercise(record.exercise) {
@@ -3856,8 +3857,14 @@ struct CarteExerciceNotion: View {
                 MathOrTextView(text: record.exercise.enonce)
                 if !record.exercise.correction.isEmpty {
                     Divider()
-                    Label("La correction", systemImage: "checkmark.circle.fill").font(.subheadline.bold()).foregroundStyle(SitePalette.indigo)
-                    MathOrTextView(text: record.exercise.correction)
+                    Button { withAnimation(.easeInOut(duration: 0.2)) { montreCorrection.toggle() } } label: {
+                        HStack {
+                            Label("La correction", systemImage: "checkmark.circle.fill").font(.subheadline.bold()).foregroundStyle(SitePalette.indigo)
+                            Spacer()
+                            Image(systemName: montreCorrection ? "chevron.up" : "chevron.down").font(.caption.bold()).foregroundStyle(SitePalette.indigo)
+                        }
+                    }.buttonStyle(.plain).accessibilityLabel(montreCorrection ? "Masquer la correction" : "Voir la correction")
+                    if montreCorrection { MathOrTextView(text: record.exercise.correction) }
                 }
                 if !record.exercise.aide.isEmpty { MathOrTextView(text: record.exercise.aide, font: .subheadline) }
             }.frame(maxWidth: .infinity, alignment: .leading).padding(17).modifier(SiteCard())
@@ -3902,6 +3909,7 @@ struct CarteQuestionTiree: View {
     @EnvironmentObject private var progress: LocalProgress
     let record: ExerciseRecord
     let numero: Int
+    @State private var montreCorrection = false
     // Automatisme : l'énoncé affiche la consigne sans sa ligne de titre. Questions flash : l'énoncé complet.
     var sansTitre: Bool = false
     private var affiche: Exercise {
@@ -3910,7 +3918,7 @@ struct CarteQuestionTiree: View {
     }
     var body: some View {
         if supportedExercise(record.exercise) {
-            NavigationLink { NativeExerciseView(record: ExerciseRecord(exercise: affiche, source: record.source, identity: record.identity, alternatives: [])) } label: {
+            NavigationLink { NativeExerciseView(record: ExerciseRecord(exercise: affiche, source: record.source, identity: record.identity, alternatives: record.alternatives, original: sansTitre ? avecConsigne(record.exercise) : record.exercise)) } label: {
                 let state = progress.records[record.source + "|" + record.identity]
                 HStack(spacing: 13) {
                     Text("\(numero)").font(.headline.bold()).foregroundStyle(SitePalette.indigo)
@@ -3933,8 +3941,14 @@ struct CarteQuestionTiree: View {
                 MathOrTextView(text: tire.enonce)
                 if !record.exercise.correction.isEmpty {
                     Divider()
-                    Label("La correction", systemImage: "checkmark.circle.fill").font(.subheadline.bold()).foregroundStyle(SitePalette.indigo)
-                    MathOrTextView(text: record.exercise.correction)
+                    Button { withAnimation(.easeInOut(duration: 0.2)) { montreCorrection.toggle() } } label: {
+                        HStack {
+                            Label("La correction", systemImage: "checkmark.circle.fill").font(.subheadline.bold()).foregroundStyle(SitePalette.indigo)
+                            Spacer()
+                            Image(systemName: montreCorrection ? "chevron.up" : "chevron.down").font(.caption.bold()).foregroundStyle(SitePalette.indigo)
+                        }
+                    }.buttonStyle(.plain).accessibilityLabel(montreCorrection ? "Masquer la correction" : "Voir la correction")
+                    if montreCorrection { MathOrTextView(text: record.exercise.correction) }
                 }
                 if !record.exercise.aide.isEmpty { MathOrTextView(text: record.exercise.aide, font: .subheadline) }
             }.frame(maxWidth: .infinity, alignment: .leading).padding(17).modifier(SiteCard())
@@ -3978,7 +3992,7 @@ struct FlashSeriesView: View {
                 }.padding(17).modifier(SiteCard())
             }.frame(maxWidth: 760).padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 32)
             .id(serieID)
-        }.background(SiteBackground())
+        }.scrollIndicators(.hidden).background(SiteBackground())
         .navigationTitle("Questions flash").navigationBarTitleDisplayMode(.inline)
         .onAppear { if serie.isEmpty { tirer() } }
     }
@@ -4039,7 +4053,7 @@ struct MarathonView: View {
                 }.padding(17).modifier(SiteCard())
             }.frame(maxWidth: 760).padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 32)
             .id(serieID)
-        }.background(SiteBackground())
+        }.scrollIndicators(.hidden).background(SiteBackground())
         .navigationTitle("Marathon").navigationBarTitleDisplayMode(.inline)
         .onAppear { if serie.isEmpty { tirer() } }
     }
@@ -4105,7 +4119,7 @@ struct AutomatismDrillView: View {
                 }.padding(17).modifier(SiteCard())
             }.frame(maxWidth: 760).padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 32)
             .id(serieID)
-        }.background(SiteBackground())
+        }.scrollIndicators(.hidden).background(SiteBackground())
         .navigationTitle("Automatisme").navigationBarTitleDisplayMode(.inline)
         .onAppear { if serie.isEmpty { tirer() } }
     }
@@ -4172,14 +4186,15 @@ struct AutomatismDrillView: View {
 
 // 🎉 Brève pluie de confettis quand une notion est terminée.
 struct ConfettisView: View {
-    let particules: [(x: CGFloat, delai: Double, taille: CGFloat, couleur: Color, rond: Bool)]
+    // Tirage fait une seule fois : les confettis ne sautent plus si la vue parente se redessine.
+    @State private var particules: [(x: CGFloat, delai: Double, taille: CGFloat, couleur: Color, rond: Bool)] = ConfettisView.fabriquer()
     @State private var tombe = false
-    init() {
+    private static func fabriquer() -> [(x: CGFloat, delai: Double, taille: CGFloat, couleur: Color, rond: Bool)] {
         let couleurs: [Color] = [
             Color(red: 21/255, green: 128/255, blue: 61/255), Color(red: 124/255, green: 58/255, blue: 237/255),
             Color(red: 194/255, green: 65/255, blue: 12/255), Color(red: 190/255, green: 24/255, blue: 93/255),
             Color(red: 14/255, green: 116/255, blue: 144/255), Color(red: 29/255, green: 78/255, blue: 216/255)]
-        particules = (0..<28).map { i in
+        return (0..<28).map { i in
             (x: CGFloat.random(in: 0.04...0.96), delai: Double.random(in: 0...0.7),
              taille: CGFloat.random(in: 7...13), couleur: couleurs[i % couleurs.count], rond: Bool.random())
         }
@@ -4210,6 +4225,12 @@ struct PleinEcranSucces: View {
     @State private var entre = false
     @State private var coche = false
     @State private var brillance = false
+    @State private var ferme = false
+    private func fermer() {
+        guard !ferme else { return }
+        ferme = true
+        onFermer?()
+    }
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
@@ -4245,13 +4266,13 @@ struct PleinEcranSucces: View {
             .scaleEffect(entre ? 1 : 0.6)
             .opacity(entre ? 1 : 0)
         }
-        .onTapGesture { onFermer?() }
+        .onTapGesture { fermer() }
         .animation(.spring(response: 0.4, dampingFraction: 0.6), value: entre)
         .animation(.spring(response: 0.35, dampingFraction: 0.5).delay(0.12), value: coche)
         .animation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true), value: brillance)
         .onAppear {
             entre = true; coche = true; brillance = true
-            Task { try? await Task.sleep(nanoseconds: 3_200_000_000); onFermer?() }
+            Task { try? await Task.sleep(nanoseconds: 3_200_000_000); fermer() }
         }
     }
 }
@@ -4291,7 +4312,8 @@ struct NativeExerciseView: View {
     @State private var exercise: Exercise
     init(record: ExerciseRecord) {
         self.record = record
-        _exercise = State(initialValue: record.exercise.withVariables(tirerVariables(record.exercise.variables)))
+        let base = record.original ?? record.exercise
+        _exercise = State(initialValue: base.withVariables(tirerVariables(base.variables)))
         _shuffled = State(initialValue: record.exercise.choix.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.shuffled())
     }
     @State private var shuffled: [String]
@@ -4439,8 +4461,10 @@ struct NativeExerciseView: View {
                     }
                 }
                 Button {
+                    let premiere = !checked
                     wasCorrect = isCorrect(); checked = true
-                    progress.record(key: record.source + "|" + record.identity, correct: wasCorrect)
+                    // Un seul enregistrement par tentative : spammer « Vérifier » ne gonfle plus les compteurs.
+                    if premiere { progress.record(key: record.source + "|" + record.identity, correct: wasCorrect) }
                     if AppearanceController.shared.haptics {
                         let retour = UINotificationFeedbackGenerator()
                         retour.notificationOccurred(wasCorrect ? .success : .warning)
@@ -4468,8 +4492,9 @@ struct NativeExerciseView: View {
             }
             if !record.exercise.variables.isEmpty || record.alternatives.count > 1 {
                 ExercisePanel { Button("Refaire avec d’autres nombres") {
-                    if !record.exercise.variables.isEmpty {
-                        exercise = record.exercise.withVariables(tirerVariables(record.exercise.variables))
+                    let base = record.original ?? record.exercise
+                    if !base.variables.isEmpty {
+                        exercise = base.withVariables(tirerVariables(base.variables))
                     } else {
                         let other = record.alternatives.filter { $0.enonce != exercise.enonce || $0.choix != exercise.choix || $0.reponse != exercise.reponse }
                         if let next = other.randomElement() { exercise = next }
@@ -4479,7 +4504,7 @@ struct NativeExerciseView: View {
                 } }
             }
           }.frame(maxWidth: 760).padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 32)
-        }.background(SiteBackground()).navigationTitle("Exercice").navigationBarTitleDisplayMode(.inline)
+        }.scrollIndicators(.hidden).background(SiteBackground()).navigationTitle("Exercice").navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -4579,7 +4604,7 @@ struct SimpleCourseView: View {
                     }
                 }
             }.frame(maxWidth: 700, alignment: .leading).padding(16).padding(.bottom, 16)
-        }.background(SiteBackground()).navigationTitle("Cours").navigationBarTitleDisplayMode(.inline)
+        }.scrollIndicators(.hidden).background(SiteBackground()).navigationTitle("Cours").navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -4641,12 +4666,14 @@ struct FeteSerie: Identifiable {
     static func cleJour(_ date: Date) -> String {
         let formatteur = DateFormatter()
         formatteur.dateFormat = "yyyy-MM-dd"
+        formatteur.locale = Locale(identifier: "en_US_POSIX")
         return formatteur.string(from: date)
     }
     // 🔥 Série de jours : un jour compte dès qu'un exercice est travaillé.
     private func actualiserStreak() {
         let formatteur = DateFormatter()
         formatteur.dateFormat = "yyyy-MM-dd"
+        formatteur.locale = Locale(identifier: "en_US_POSIX")
         let aujourd = formatteur.string(from: Date())
         let hier = formatteur.string(from: Calendar.current.date(byAdding: .day, value: -1, to: Date()) ?? Date())
         let dernier = UserDefaults.standard.string(forKey: "local.streak.last")
@@ -4812,7 +4839,7 @@ struct MySpaceView: View {
                     }
                     Button("Effacer ma progression", role: .destructive) { confirm = true }.font(.subheadline.bold()).padding(.horizontal, 4)
                 }.frame(maxWidth: 700).padding(16).padding(.bottom, 24)
-            }.background(SiteBackground())
+            }.scrollIndicators(.hidden).background(SiteBackground())
             .navigationTitle("Mon espace").navigationBarTitleDisplayMode(.inline)
             .task(id: "\(catalog.exerciseFiles.count)|\(progress.records.count)") { await chargerTout() }
             .confirmationDialog("Effacer toute la progression sur cet appareil ?", isPresented: $confirm, titleVisibility: .visible) {
@@ -4867,8 +4894,10 @@ struct MySpaceView: View {
         for file in fichiers {
             guard let carte = cartes[file.fichier], let doc = docs[file.fichier] else { continue }
             for entree in carte {
+                let ex = doc.exercices[entree.index]
+                guard supportedExercise(ex) else { continue }
                 if let etat = records[file.fichier + "|" + entree.identite], etat.attempts > 0, !etat.solved {
-                    resultats.append(ExerciseRecord(exercise: doc.exercices[entree.index], source: file.fichier, identity: entree.identite, alternatives: []))
+                    resultats.append(ExerciseRecord(exercise: ex, source: file.fichier, identity: entree.identite, alternatives: []))
                 }
             }
         }
