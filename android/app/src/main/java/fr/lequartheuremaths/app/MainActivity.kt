@@ -808,7 +808,7 @@ private fun defiEgal(saisie: String, attendue: String): Boolean {
                 }) { Text("Valider") }
             }
         },
-        dismissButton = if (pb != null && !dejaFait) TextButton(onClick = onFermer) { Text("Fermer") } else null)
+        dismissButton = { if (pb != null && !dejaFait) TextButton(onClick = onFermer) { Text("Fermer") } })
 }
 
 private class LocalProgress(context: Context) {
