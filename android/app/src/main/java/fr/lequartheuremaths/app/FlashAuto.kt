@@ -205,7 +205,7 @@ internal suspend fun chargerPoolsChapitre(
             (0 until json.length()).map { i -> json.getJSONObject(i).let { e ->
                 Exercise(e.getString("sousPartie"), e.getString("type"), e.getString("enonce"), e.getString("reponse"),
                     e.getString("choix"), e.getString("correction"), e.getString("image"), e.getString("variables"), e.getString("figure"), e.getString("aide"),
-                    e.optString("ref", ""), file.name, e.getString("tolerance"), "",
+                    e.optString("ref", ""), file.name, e.getString("tolerance"), "", emptyList(),
                     e.optString("palier", "").ifEmpty { null })
             } }
         }.getOrDefault(emptyList())
@@ -246,7 +246,7 @@ internal suspend fun chargerGroupesAuto(store: CatalogueDistant, files: List<Exe
                 (0 until json.length()).map { i -> json.getJSONObject(i).let { e ->
                     Exercise(e.getString("sousPartie"), e.getString("type"), e.getString("enonce"), e.getString("reponse"),
                         e.getString("choix"), e.getString("correction"), e.getString("image"), e.getString("variables"), e.getString("figure"), e.getString("aide"),
-                        e.optString("ref", ""), file.name, e.getString("tolerance"), "",
+                        e.optString("ref", ""), file.name, e.getString("tolerance"), "", emptyList(),
                         e.optString("palier", "").ifEmpty { null })
                 } }
             }.getOrDefault(emptyList())
@@ -386,7 +386,7 @@ internal fun avecConsigne(ex: Exercise): Exercise {
                         (0 until json.length()).map { i -> json.getJSONObject(i).let { e ->
                             Exercise(e.getString("sousPartie"), e.getString("type"), e.getString("enonce"), e.getString("reponse"),
                                 e.getString("choix"), e.getString("correction"), e.getString("image"), e.getString("variables"), e.getString("figure"), e.getString("aide"),
-                                e.optString("ref", ""), file.name, e.getString("tolerance"), "", e.optString("palier", "").ifEmpty { null })
+                                e.optString("ref", ""), file.name, e.getString("tolerance"), "", emptyList(), e.optString("palier", "").ifEmpty { null })
                         } }
                     }.getOrDefault(emptyList())
                     if (lignes.any { it.ref == ref }) {

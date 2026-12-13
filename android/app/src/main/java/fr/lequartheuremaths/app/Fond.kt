@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -160,8 +161,8 @@ internal fun DrawScope.dessinerMotif(motif: String, encre: Color, mesureur: andr
             for (d in donnees) {
                 drawText(
                     mesureur, d.symbole,
-                    TextStyle(color = encre, fontWeight = FontWeight.Bold, fontSize = d.taille.sp, fontFamily = famille),
-                    topLeft = Offset(d.x * taille.width - 20f, d.y * taille.height - 20f)
+                    topLeft = Offset(d.x * taille.width - 20f, d.y * taille.height - 20f),
+                    style = TextStyle(color = encre, fontWeight = FontWeight.Bold, fontSize = d.taille.sp, fontFamily = famille)
                 )
             }
         }
@@ -204,7 +205,7 @@ internal fun DrawScope.dessinerMotif(motif: String, encre: Color, mesureur: andr
     val base = p.base(dark)
     val encre = accent.copy(alpha = if (dark) 0.14f else 0.10f)
     val mesureur = rememberTextMeasurer()
-    Box(modifier.background(if (m.gradient) Brush.linearGradient(listOf(base, p.ton2(dark))) else base)) {
+    Box(modifier.background(if (m.gradient) Brush.linearGradient(listOf(base, p.ton2(dark))) else SolidColor(base))) {
         if (m.motif != null) Canvas(Modifier.fillMaxSize()) { dessinerMotif(m.motif, encre, mesureur) }
     }
 }

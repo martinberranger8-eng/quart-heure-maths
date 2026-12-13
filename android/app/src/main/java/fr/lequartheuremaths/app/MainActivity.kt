@@ -1271,7 +1271,7 @@ internal fun levelInfoLine(videos: Int, notions: Int): String {
                     val choisi = m.id == apparence.motif
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.size(58.dp).clip(RoundedCornerShape(14.dp))
-                            .background(if (m.gradient) Brush.linearGradient(listOf(PalettesFond.par(apparence.palette).base(dark), PalettesFond.par(apparence.palette).ton2(dark))) else PalettesFond.par(apparence.palette).base(dark))
+                            .background(if (m.gradient) Brush.linearGradient(listOf(PalettesFond.par(apparence.palette).base(dark), PalettesFond.par(apparence.palette).ton2(dark))) else androidx.compose.ui.graphics.SolidColor(PalettesFond.par(apparence.palette).base(dark)))
                             .border(if (choisi) 3.dp else 1.dp, if (choisi) MaterialTheme.colorScheme.primary else Color.Gray.copy(alpha = 0.4f), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
                             if (choisi) Text("✓", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                         }
