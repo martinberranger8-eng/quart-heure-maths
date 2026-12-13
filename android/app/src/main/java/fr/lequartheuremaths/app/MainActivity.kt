@@ -1327,9 +1327,9 @@ internal fun levelInfoLine(videos: Int, notions: Int): String {
         item { Text("À propos", style = MaterialTheme.typography.titleLarge) }
         item { Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row { Text("Version", Modifier.weight(1f)); Text(version) }
-                Row { Text("Version du contenu", Modifier.weight(1f)); Text(versionContenu.ifEmpty { "—" }) }
-                Row { Text("Langue de l’interface", Modifier.weight(1f)); Text("Français") }
+                LigneAPropos("Version", version)
+                LigneAPropos("Version du contenu", versionContenu.ifEmpty { "—" })
+                LigneAPropos("Langue de l’interface", "Français")
                 TextButton(onClick = { legal = "mentions" }) { Text("Mentions légales") }
                 TextButton(onClick = { legal = "privacy" }) { Text("Données personnelles") }
             }
@@ -1360,6 +1360,14 @@ internal fun levelInfoLine(videos: Int, notions: Int): String {
                 Text("Pour toute question concernant les données personnelles, contacte contact@lequartheuremaths.fr. Selon la situation, tu peux demander l’accès, la rectification ou l’effacement de tes données, ainsi que l’exercice de tes autres droits. Les parents peuvent accompagner les mineurs. Tu peux aussi adresser une réclamation à la CNIL.")
             }
         } }, confirmButton = { TextButton(onClick = { legal = null }) { Text("Fermer") } })
+}
+
+@Composable internal fun LigneAPropos(label: String, valeur: String) {
+    Row(Modifier.fillMaxWidth()) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Text(valeur, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.End, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f))
+    }
 }
 
 @Composable private fun LigneReglage(titre: String, detail: String, actif: Boolean, onBasculer: () -> Unit) {
