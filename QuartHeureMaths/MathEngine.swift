@@ -345,19 +345,28 @@ struct MathWebView: UIViewRepresentable {
         let escaped = text.replacingOccurrences(of: "&", with: "&amp;")
             .replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
         let ink = isDark ? "#F2F2F7" : "#1B1B3A"
+        // KaTeX embarqué d'abord (hors ligne, sans CDN ni suivi) ; repli CDN si absent.
+        let dossierKatex = Bundle.main.url(forResource: "katex.min", withExtension: "js", subdirectory: "Content/KaTeX")?.deletingLastPathComponent()
+        let cssHref = dossierKatex != nil ? "katex.min.css" : "https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"
+        let jsSrc = dossierKatex != nil ? "katex.min.js" : "https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"
+        let renduSrc = dossierKatex != nil ? "auto-render.min.js" : "https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
         let html = """
         <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
-        <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
-        <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+        <link rel="stylesheet" href="\(cssHref)">
+        <script src="\(jsSrc)"></script>
+        <script src="\(renduSrc)"></script>
         <style>body{margin:0;padding:0;background:transparent;color:\(ink);font:400 17px/1.45 -apple-system,'Segoe UI',sans-serif;-webkit-text-size-adjust:100%}.katex{font-size:1.02em}</style>
         </head><body><div id="c">\(escaped)</div>
         <script>
         function rendu(){ try { renderMathInElement(document.getElementById('c'), {delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false}); } catch(e) {} }
-        rendu();
+        function repli(){ if (typeof katex === 'undefined') {
+        var l=document.createElement('link'); l.rel='stylesheet'; l.href='https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css'; document.head.appendChild(l);
+        var a=document.createElement('script'); a.src='https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js'; a.onload=function(){ var b=document.createElement('script'); b.src='https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js'; b.onload=rendu; document.head.appendChild(b); }; document.head.appendChild(a);
+        } else { rendu(); } }
+        repli();
         </script></body></html>
         """
-        web.loadHTMLString(html, baseURL: nil)
+        web.loadHTMLString(html, baseURL: dossierKatex)
     }
 }
 

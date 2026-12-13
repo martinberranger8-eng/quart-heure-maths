@@ -1967,6 +1967,7 @@ struct SiteHomeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: appearance.compactCards ? 18 : 26) {
                 hero
+                selecteurNiveau
                 if let annonce = catalog.annonce, progress.annonceVueID != annonce.id { bandeauAnnonce(annonce) }
                 if let chapter = resumeChapter { resumeCard(chapter) }
                 levelGroup("Collège", subtitle: "Construis des bases solides", levels: Array(Level.all.prefix(4)), tint: SitePalette.violet)
@@ -1978,6 +1979,27 @@ struct SiteHomeView: View {
         .onChange(of: scenePhase) { phase in
             // À chaque retour dans l'application : le contenu suit le site en continu.
             if phase == .active { Task { await catalog.reloadRemote() } }
+        }
+    }
+    // Ton niveau : chips mémorisées, mises en avant dès l'accueil (onboarding léger).
+    private var selecteurNiveau: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("TON NIVEAU").font(.caption.bold()).tracking(1).foregroundStyle(.secondary).padding(.horizontal, 4)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(Level.all) { niveau in
+                        Button {
+                            progress.definirNiveauPrefere(niveau.id)
+                            if appearance.haptics { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+                        } label: {
+                            Text(niveau.id).font(.subheadline.bold())
+                                .padding(.horizontal, 14).padding(.vertical, 8)
+                                .background(progress.niveauPrefere == niveau.id ? SitePalette.indigo.opacity(0.9) : Color.primary.opacity(0.06), in: Capsule())
+                                .foregroundStyle(progress.niveauPrefere == niveau.id ? Color.white : Color.primary)
+                        }.buttonStyle(.plain)
+                    }
+                }.padding(.horizontal, 4)
+            }
         }
     }
     // Bandeau « Quoi de neuf ? », comme l'accueil du site : le texte vient du site,
@@ -4681,12 +4703,14 @@ struct FeteSerie: Identifiable {
     @Published private(set) var videosVues: Set<String>
     @Published private(set) var lastChapterID: String?
     @Published var feteSerie: FeteSerie?
+    @Published private(set) var niveauPrefere: String
     private let key = "local.progress.v1"
     private let lastChapterKey = "local.lastChapter.v1"
     init() {
         favorites = Set(UserDefaults.standard.stringArray(forKey: "local.favorites.v1") ?? [])
         videosVues = Set(UserDefaults.standard.stringArray(forKey: "local.videos.v1") ?? [])
         annonceVueID = UserDefaults.standard.string(forKey: "local.annonce.vu")
+        niveauPrefere = UserDefaults.standard.string(forKey: "local.niveau.prefere") ?? ""
         streakJours = UserDefaults.standard.integer(forKey: "local.streak.n")
         daily = UserDefaults.standard.object(forKey: "local.daily.v1") as? [String: Int] ?? [:]
         defis = UserDefaults.standard.stringArray(forKey: "local.challenges.v1") ?? []
@@ -4770,6 +4794,11 @@ struct FeteSerie: Identifiable {
         UserDefaults.standard.set(defis, forKey: "local.challenges.v1")
     }
     func fermerFete() { feteSerie = nil }
+    // Niveau choisi à l'accueil : mémorisé sur l'appareil pour personnaliser le départ.
+    func definirNiveauPrefere(_ id: String) {
+        niveauPrefere = id
+        UserDefaults.standard.set(id, forKey: "local.niveau.prefere")
+    }
     func toggleFavorite(_ chapterID: String) {
         if favorites.contains(chapterID) { favorites.remove(chapterID) } else { favorites.insert(chapterID) }
         UserDefaults.standard.set(Array(favorites).sorted(), forKey: "local.favorites.v1")
