@@ -11,8 +11,8 @@ android {
         applicationId = "fr.lequartheuremaths.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "0.1.8"
+        versionCode = 44
+        versionName = "0.1.42"
     }
     sourceSets.getByName("main").assets.srcDir("../../Content")
     buildFeatures { compose = true }
