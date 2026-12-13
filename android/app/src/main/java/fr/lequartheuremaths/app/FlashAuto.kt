@@ -96,7 +96,7 @@ internal fun colonnesAutomatismes(niveau: String): List<ColonneAuto> = listOf(
 )
 
 // Le cours pas à pas (palier C), le renforcement (palier R) et les notions ⚡ ne comptent pas.
-internal fun horsCompte(ex: Exercise): Boolean = ex.palier == "R" || ex.palier == "C" || estNotionAuto(ex.sousPartie)
+internal fun horsCompte(ex: Exercise): Boolean = ex.palier == "R" || ex.palier == "C" || estNotionAuto(ex.topic)
 
 internal fun typeLabel(type: String): String = when (type.lowercase(Locale.ROOT)) {
     "qcm" -> "QCM"; "qcm-multiple" -> "QCM multiples"; "nombre" -> "Nombre"
@@ -134,8 +134,8 @@ internal fun tirerFlash(pool: List<ExerciseRecord>): List<ExerciseRecord> {
     val vus = mutableSetOf<String>()
     for (record in melange) {
         if (pris.size >= 5) break
-        if (!vus.contains(record.exercise.sousPartie + "\u0001" + record.exercise.prompt)) {
-            vus.add(record.exercise.sousPartie + "\u0001" + record.exercise.prompt); pris.add(record)
+        if (!vus.contains(record.exercise.topic + "\u0001" + record.exercise.prompt)) {
+            vus.add(record.exercise.topic + "\u0001" + record.exercise.prompt); pris.add(record)
         }
     }
     for (record in melange) {
@@ -189,7 +189,8 @@ internal suspend fun chargerPoolsChapitre(
             runCatching {
                 val o = JSONObject(String(b, Charsets.UTF_8))
                 val map = mutableMapOf<Int, List<VariantData>>()
-                for (cle in o.keys()) cle.toIntOrNull()?.let { idx ->
+                for (cle in o.keys()) {
+                    val idx = cle.toIntOrNull() ?: continue
                     val groupe = o.optJSONArray(cle) ?: continue
                     map[idx] = (0 until groupe.length()).map { j ->
                         val v = groupe.getJSONObject(j)
@@ -204,16 +205,16 @@ internal suspend fun chargerPoolsChapitre(
             (0 until json.length()).map { i -> json.getJSONObject(i).let { e ->
                 Exercise(e.getString("sousPartie"), e.getString("type"), e.getString("enonce"), e.getString("reponse"),
                     e.getString("choix"), e.getString("correction"), e.getString("image"), e.getString("variables"), e.getString("figure"), e.getString("aide"),
-                    e.optString("ref", ""), file.name, e.getString("tolerance"),
+                    e.optString("ref", ""), file.name, e.getString("tolerance"), "",
                     e.optString("palier", "").ifEmpty { null })
             } }
         }.getOrDefault(emptyList())
         val keyCounts = originals.groupingBy(::exerciseKey).eachCount()
         for ((index, original) in originals.withIndex()) {
-            if (estNotionAuto(original.sousPartie)) {
-                notions.add(original.sousPartie)
-                if (vusEnonce.contains(original.enonce)) continue
-                vusEnonce.add(original.enonce)
+            if (estNotionAuto(original.topic)) {
+                notions.add(original.topic)
+                if (vusEnonce.contains(original.prompt)) continue
+                vusEnonce.add(original.prompt)
                 val alternatives = variants[index] ?: emptyList()
                 val key = exerciseKey(original)
                 val identity = if ((keyCounts[key] ?: 0) > 1) "$key-$index" else key
@@ -245,19 +246,19 @@ internal suspend fun chargerGroupesAuto(store: CatalogueDistant, files: List<Exe
                 (0 until json.length()).map { i -> json.getJSONObject(i).let { e ->
                     Exercise(e.getString("sousPartie"), e.getString("type"), e.getString("enonce"), e.getString("reponse"),
                         e.getString("choix"), e.getString("correction"), e.getString("image"), e.getString("variables"), e.getString("figure"), e.getString("aide"),
-                        e.optString("ref", ""), file.name, e.getString("tolerance"),
+                        e.optString("ref", ""), file.name, e.getString("tolerance"), "",
                         e.optString("palier", "").ifEmpty { null })
                 } }
             }.getOrDefault(emptyList())
             val keyCounts = originals.groupingBy(::exerciseKey).eachCount()
             for ((indexEx, original) in originals.withIndex()) {
-                if (original.palier == "C" || original.palier == "R" || !estNotionAuto(original.sousPartie)) continue
+                if (original.palier == "C" || original.palier == "R" || !estNotionAuto(original.topic)) continue
                 val palierTexte = original.palier ?: "1"
                 val palier = if (palierTexte == "1" || palierTexte.isEmpty()) 1 else palierTexte.toIntOrNull() ?: 1
                 val titre = titreAuto(original)
-                val cleIndex = "${original.sousPartie}|$palier|$titre"
+                val cleIndex = "${original.topic}|$palier|$titre"
                 val rang = index.getOrPut(cleIndex) { groupes.size }
-                if (rang == groupes.size) groupes.add(GroupeAuto(original.sousPartie, palier, titre, emptyList()))
+                if (rang == groupes.size) groupes.add(GroupeAuto(original.topic, palier, titre, emptyList()))
                 val key = exerciseKey(original)
                 val identity = if ((keyCounts[key] ?: 0) > 1) "$key-$indexEx" else key
                 groupes[rang] = groupes[rang].copy(records = groupes[rang].records + ExerciseRecord(original, file.name, identity))
@@ -268,7 +269,7 @@ internal suspend fun chargerGroupesAuto(store: CatalogueDistant, files: List<Exe
 
 // ————— cartes et vues —————
 
-@Composable private fun CarteConsultation(record: ExerciseRecord, accent: AccentData, dark: Boolean) {
+@Composable internal fun CarteConsultation(record: ExerciseRecord, accent: AccentData, dark: Boolean) {
     val context = LocalContext.current
     var montreCorrection by remember { mutableStateOf(false) }
     val tire = record.exercise.appliquerVariables(tirerVariables(record.exercise.variables))
@@ -385,12 +386,12 @@ internal fun avecConsigne(ex: Exercise): Exercise {
                         (0 until json.length()).map { i -> json.getJSONObject(i).let { e ->
                             Exercise(e.getString("sousPartie"), e.getString("type"), e.getString("enonce"), e.getString("reponse"),
                                 e.getString("choix"), e.getString("correction"), e.getString("image"), e.getString("variables"), e.getString("figure"), e.getString("aide"),
-                                e.optString("ref", ""), file.name, e.getString("tolerance"), e.optString("palier", "").ifEmpty { null })
+                                e.optString("ref", ""), file.name, e.getString("tolerance"), "", e.optString("palier", "").ifEmpty { null })
                         } }
                     }.getOrDefault(emptyList())
                     if (lignes.any { it.ref == ref }) {
                         val cours = lignes.filter { it.palier == "C" }
-                        if (cours.isNotEmpty()) coursTrouve = Pair(file.niveau, cours)
+                        if (cours.isNotEmpty()) coursTrouve = Pair(file.level, cours)
                         break
                     }
                 }
@@ -410,7 +411,7 @@ internal fun avecConsigne(ex: Exercise): Exercise {
                     Card(Modifier.fillMaxWidth().padding(top = 10.dp), shape = RoundedCornerShape(16.dp)) {
                         Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             if (trouve != null) {
-                                Text("Cours de ${trouve.first} · ${groupe.firstOrNull()?.exercise?.sousPartie ?: ""}", fontWeight = FontWeight.Bold, color = accent.couleur(dark))
+                                Text("Cours de ${trouve.first} · ${groupe.firstOrNull()?.exercise?.topic ?: ""}", fontWeight = FontWeight.Bold, color = accent.couleur(dark))
                                 for (ligne in trouve.second) {
                                     if (contientMaths(ligne.prompt)) MathText(deprotegerMath(ligne.prompt), dark, MaterialTheme.colorScheme.onSurface)
                                     else Text(readableCourse(ligne.prompt), style = MaterialTheme.typography.bodyMedium)

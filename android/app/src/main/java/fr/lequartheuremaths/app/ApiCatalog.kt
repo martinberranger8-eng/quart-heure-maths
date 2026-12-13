@@ -61,7 +61,6 @@ internal class CatalogueDistant(context: Context) {
         return try { appContext.assets.open(chemin).use { it.readBytes() } } catch (_: Exception) { null }
     }
 
-    val contentVersion: String get() = prefs.getString("version", "") ?: ""
     fun siteData(): ByteArray? = data("site", null)
     fun exerciseData(fichier: String): ByteArray? = data(fichier, "exercices")
     fun variantData(fichier: String): ByteArray? = data(fichier, "variants")
@@ -117,7 +116,7 @@ internal class CatalogueDistant(context: Context) {
         BanqueDefis.surcharge = map
     }
 
-    private fun telecharger(chemin: String, base: String = apiBase, etag: String? = null): Pair<ByteArray, String?>? = withContext(Dispatchers.IO) {
+    private suspend fun telecharger(chemin: String, base: String = apiBase, etag: String? = null): Pair<ByteArray, String?>? = withContext(Dispatchers.IO) {
         try {
             val connexion = URL(base + chemin).openConnection() as HttpURLConnection
             connexion.connectTimeout = 15000
@@ -140,8 +139,8 @@ internal class CatalogueDistant(context: Context) {
             val o = JSONObject(String(resultat.first, Charsets.UTF_8))
             val version = o.optString("version", "")
             val schema = o.optInt("schema", -1)
-            val exercices = (0 until o.optJSONArray("exercices")?.length() ?: 0).map { o.getJSONArray("exercices").getString(it) }
-            val variants = (0 until o.optJSONArray("variants")?.length() ?: 0).map { o.getJSONArray("variants").getString(it) }
+            val exercices = o.optJSONArray("exercices")?.let { liste -> (0 until liste.length()).map { liste.getString(it) } } ?: emptyList()
+            val variants = o.optJSONArray("variants")?.let { liste -> (0 until liste.length()).map { liste.getString(it) } } ?: emptyList()
             val ok = (schema == -1 || schema == 1) && idValide.matcher(version).matches() &&
                 o.optString("site", "") == "site" && exercices.isNotEmpty() &&
                 exercices.all { idValide.matcher(it).matches() } && variants.all { idValide.matcher(it).matches() }

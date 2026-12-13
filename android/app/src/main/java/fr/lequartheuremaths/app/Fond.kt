@@ -160,7 +160,7 @@ internal fun DrawScope.dessinerMotif(motif: String, encre: Color, mesureur: andr
             for (d in donnees) {
                 drawText(
                     mesureur, d.symbole,
-                    TextStyle(color = encre, fontWeight = FontWeight.Bold, fontSize = sp(d.taille), fontFamily = famille),
+                    TextStyle(color = encre, fontWeight = FontWeight.Bold, fontSize = d.taille.sp, fontFamily = famille),
                     topLeft = Offset(d.x * taille.width - 20f, d.y * taille.height - 20f)
                 )
             }

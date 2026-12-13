@@ -79,16 +79,18 @@ internal object MathExpr {
                 else -> { env -> a(env).pow(b(env)) }
             }
 
-        fun puissance(): (Map<String, Double>) -> Double {
-            val b = primaire()
-            if (peekOp() == '^') {
-                pos++
-                val e = unaire()
-                return { env -> b(env).pow(e(env)) }
-            }
-            return b
-        }
-        fun primaire(): (Map<String, Double>) -> Double {
+        // Règles mutuellement récursives : références liées après déclaration des corps.
+        var primaireRef: () -> (Map<String, Double>) -> Double = { throw ErreurParse() }
+        var puissanceRef: () -> (Map<String, Double>) -> Double = { throw ErreurParse() }
+        var unaireRef: () -> (Map<String, Double>) -> Double = { throw ErreurParse() }
+        var termeRef: () -> (Map<String, Double>) -> Double = { throw ErreurParse() }
+        var exprRef: () -> (Map<String, Double>) -> Double = { throw ErreurParse() }
+        fun primaire(): (Map<String, Double>) -> Double = primaireRef()
+        fun puissance(): (Map<String, Double>) -> Double = puissanceRef()
+        fun unaire(): (Map<String, Double>) -> Double = unaireRef()
+        fun terme(): (Map<String, Double>) -> Double = termeRef()
+        fun expr(): (Map<String, Double>) -> Double = exprRef()
+        fun corpsPrimaire(): (Map<String, Double>) -> Double {
             val t = peek() ?: throw ErreurParse()
             pos++
             when (t.type) {
@@ -107,7 +109,16 @@ internal object MathExpr {
                 else -> throw ErreurParse()
             }
         }
-        fun unaire(): (Map<String, Double>) -> Double {
+        fun corpsPuissance(): (Map<String, Double>) -> Double {
+            val b = primaire()
+            if (peekOp() == '^') {
+                pos++
+                val e = unaire()
+                return { env -> b(env).pow(e(env)) }
+            }
+            return b
+        }
+        fun corpsUnaire(): (Map<String, Double>) -> Double {
             val op = peekOp()
             if (op == '-' || op == '+') {
                 pos++
@@ -116,7 +127,7 @@ internal object MathExpr {
             }
             return puissance()
         }
-        fun terme(): (Map<String, Double>) -> Double {
+        fun corpsTerme(): (Map<String, Double>) -> Double {
             var g = unaire()
             while (true) {
                 val op = peekOp()
@@ -124,13 +135,18 @@ internal object MathExpr {
                 else { val t2 = peek() ?: return g; if (commenceFacteur(t2)) g = binop('*', g, puissance()) else return g }
             }
         }
-        fun expr(): (Map<String, Double>) -> Double {
+        fun corpsExpr(): (Map<String, Double>) -> Double {
             var g = terme()
             while (true) {
                 val op = peekOp()
                 if (op == '+' || op == '-') { pos++; g = binop(op!!, g, terme()) } else return g
             }
         }
+        primaireRef = { corpsPrimaire() }
+        puissanceRef = { corpsPuissance() }
+        unaireRef = { corpsUnaire() }
+        termeRef = { corpsTerme() }
+        exprRef = { corpsExpr() }
 
         val racine = expr()
         if (pos != tokens.size) throw ErreurParse()
@@ -149,7 +165,7 @@ internal fun expressionsMathEgales(saisie: String, attendue: String): Boolean? {
         val env = lettres.associateWith { 0.37 + Random.nextDouble() * 3.0 }
         val va = try { a.first(env) } catch (_: Exception) { Double.NaN }
         val vb = try { b.first(env) } catch (_: Exception) { Double.NaN }
-        if (!va.isNaN() && !vb.isNaN() && va.isFinite() && vb.isFinite) {
+        if (!va.isNaN() && !vb.isNaN() && va.isFinite() && vb.isFinite()) {
             succes++
             if (abs(va - vb) > 1e-7 * maxOf(1.0, abs(va))) return false
         }
@@ -241,7 +257,8 @@ private fun remplacerAccolades(s: String, env: Map<String, Double>, enFormule: B
         curseur = match.range.last + 1
         val interieur = match.groupValues[1].trim()
         if (interieur == "forme") {
-            env["forme"]?.let { f -> out.append(kotlin.math.round(f).toInt().toString()); continue }
+            val formeValeur = env["forme"]
+            if (formeValeur != null) { out.append(kotlin.math.round(formeValeur).toInt().toString()); continue }
         }
         val v = evaluerExpression(interieur, env)
         if (v == null) { out.append(match.value); continue }

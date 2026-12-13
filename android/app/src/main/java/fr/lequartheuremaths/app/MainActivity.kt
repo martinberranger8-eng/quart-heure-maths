@@ -73,6 +73,7 @@ import org.json.JSONObject
 import java.text.Normalizer
 import java.time.LocalDate
 import android.net.Uri
+import androidx.core.app.NotificationCompat
 import android.content.Context
 import java.util.Locale
 
@@ -227,7 +228,7 @@ internal fun youtubeId(raw: String): String? {
 // 🎨 Tous les réglages de l'apparence, persistants sur l'appareil (jamais synchronisés).
 // 🔔 Rappels quotidiens (comme l'iOS : clés notifications.daily(.hour), canal qhm.rappel.quotidien).
 object RappelsQuotidiens {
-    private const val CANAL = "qhm.rappel.quotidien"
+    internal const val CANAL = "qhm.rappel.quotidien"
     private fun prefs(context: Context) = context.getSharedPreferences("notifications", Context.MODE_PRIVATE)
     fun actif(context: Context): Boolean = prefs(context).getBoolean("daily", false)
     fun heure(context: Context): Int = prefs(context).getInt("daily.hour", 18).coerceIn(16, 20)
@@ -528,7 +529,7 @@ class MainActivity : ComponentActivity() {
     LaunchedEffect(level, chapters, files) {
         val l = level ?: return@LaunchedEffect
         if (mesAuto && autoFichiers.isEmpty()) {
-            autoFichiers = files.filter { f -> chapters.any { it.level == l.id && canonical(it.chapter) == canonical(f.chapter) && canonChapitre(it.title).contains("automatisme") } }
+            autoFichiers = files.filter { f -> chapters.any { it.level == l.id && canonical(it.title) == canonical(f.chapter) && canonChapitre(it.title).contains("automatisme") } }
         }
     }
     Box(Modifier.fillMaxSize()) {
@@ -570,7 +571,7 @@ class MainActivity : ComponentActivity() {
             mesAuto -> MesAutoNiveauView(level ?: levels[0], store, autoFichiers, progress, Accents.par(apparence.accent), dark) { groupe -> drillNiveau = level?.id ?: "6e"; drill = groupe }
             flashOuvert && pools != null -> FlashSeriesView(chapter!!.title, pools!!.flash, progress, Accents.par(apparence.accent), dark) { e -> exercise = e }
             marathonOuvert && pools != null -> MarathonView(chapter!!.title, pools!!.marathon, progress, Accents.par(apparence.accent), dark) { e -> exercise = e }
-            showSettings -> SettingsContent(apparence, progress, Modifier.padding(padding))
+            showSettings -> SettingsContent(apparence, progress, dark, Modifier.padding(padding))
             showProgress -> EspaceContent(progress, apparence, dark, chapters, files, store, Modifier.padding(padding),
                 onOuvrirFavori = { saved -> level = levels.firstOrNull { it.id == saved.level }; chapter = saved; topic = null; video = null; exercise = null; course = null; showProgress = false },
                 onOuvrirRevoir = { e -> revoir = e },
@@ -675,7 +676,7 @@ class MainActivity : ComponentActivity() {
                     if (chapitresAuto.isNotEmpty()) item {
                         CarteLigne("🎒", "Mes automatismes de ${level!!.label}", "Les réflexes du niveau, chapitre par chapitre", acc, dark) {
                             level = level
-                            autoFichiers = files.filter { f -> chapitresAuto.any { canonical(it.chapter) == canonical(f.chapter) } }
+                            autoFichiers = files.filter { f -> chapitresAuto.any { canonical(it.title) == canonical(f.chapter) } }
                             mesAuto = true
                         }
                     }
@@ -862,7 +863,6 @@ class MainActivity : ComponentActivity() {
     else Text(readableCourse(texte), style = MaterialTheme.typography.titleMedium)
 }
 
-internal fun canonChapitre(titre: String): String = canonical(titre)
 
 internal fun levelInfoLine(videos: Int, notions: Int): String {
     val parts = mutableListOf<String>()
@@ -941,7 +941,7 @@ internal fun levelInfoLine(videos: Int, notions: Int): String {
             }
         }
     } else {
-        CarteConsultation(exercise, accent, dark)
+        CarteConsultation(ExerciseRecord(exercise, exercise.source, exercise.identity.ifEmpty { exerciseKey(exercise) }), accent, dark)
     }
 }
 
@@ -1207,7 +1207,7 @@ internal fun levelInfoLine(videos: Int, notions: Int): String {
     }
 }
 
-@Composable private fun SettingsContent(apparence: Apparence, progress: LocalProgress, modifier: Modifier = Modifier) {
+@Composable private fun SettingsContent(apparence: Apparence, progress: LocalProgress, dark: Boolean, modifier: Modifier = Modifier) {
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
     var legal by remember { mutableStateOf<String?>(null) }
