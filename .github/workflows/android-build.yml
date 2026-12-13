@@ -28,6 +28,6 @@ jobs:
           grep -q 'assets/variants/' "$RUNNER_TEMP/apk-files.txt"
       - uses: actions/upload-artifact@v4
         with:
-          name: Android-0.1.42-debug
+          name: Android-0.1.43-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 7

@@ -11,6 +11,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -28,7 +31,10 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -36,12 +42,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.text.Normalizer
+import java.time.LocalDate
 import android.net.Uri
 import android.content.Context
 import java.util.Locale
@@ -190,20 +201,27 @@ class MainActivity : ComponentActivity() {
         setContent {
             val preferences = remember { getSharedPreferences("appearance", Context.MODE_PRIVATE) }
             var theme by remember { mutableStateOf(preferences.getString("theme", "automatic") ?: "automatic") }
+            var accent by remember { mutableStateOf(preferences.getString("accent", "indigo") ?: "indigo") }
             val dark = when (theme) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
-            val colors = if (dark) darkColorScheme(primary = Color(0xFFA5B4FC), onPrimary = Color(0xFF1E1B4B), secondary = Color(0xFFF6B042), background = Color(0xFF12122A), surface = Color(0xFF1C1E3A), surfaceContainer = Color(0xFF1C1E3A))
-                else lightColorScheme(primary = Color(0xFF4338CA), onPrimary = Color.White, secondary = Color(0xFFAD6500), background = Color(0xFFEDE9FE), surface = Color.White, surfaceContainer = Color.White)
+            val choisi = Accents.par(accent)
+            val colors = if (dark) darkColorScheme(primary = choisi.couleur(true), onPrimary = Color(0xFF12102A), secondary = Color(0xFFF6B042), background = choisi.fond(true), surface = Color(0xFF191A30), surfaceContainer = Color(0xFF1C1E3A))
+                else lightColorScheme(primary = choisi.couleur(false), onPrimary = Color.White, secondary = Color(0xFFAD6500), background = choisi.fond(false), surface = Color.White, surfaceContainer = Color.White)
             MaterialTheme(colorScheme = colors) {
-                MathApp(theme, dark) { value -> theme = value; preferences.edit().putString("theme", value).apply() }
+                MathApp(theme, accent, dark, { value -> theme = value; preferences.edit().putString("theme", value).apply() }, { value -> accent = value; preferences.edit().putString("accent", value).apply() })
             }
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable private fun MathApp(theme: String, dark: Boolean, onThemeChange: (String) -> Unit) {
+@Composable private fun MathApp(theme: String, accent: String, dark: Boolean, onThemeChange: (String) -> Unit, onAccentChange: (String) -> Unit) {
     val context = LocalContext.current
     val progress = remember { LocalProgress(context) }
+    var feteSerie by remember { mutableStateOf<Int?>(null) }
+    var etincelles by remember { mutableIntStateOf(0) }
+    var confettisDefi by remember { mutableIntStateOf(0) }
+    var serieCelebree by remember { mutableStateOf(progress.serie) }
+    var defiOuvert by remember { mutableStateOf(false) }
     var showProgress by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var confirmReset by remember { mutableStateOf(false) }
@@ -225,8 +243,20 @@ class MainActivity : ComponentActivity() {
     var video by remember { mutableStateOf<String?>(null) }
     var search by remember(level) { mutableStateOf("") }
     var globalSearch by remember { mutableStateOf("") }
-    fun back() { when { showSettings -> showSettings = false; showProgress -> showProgress = false; video != null -> video = null; exercise != null -> exercise = null; course != null -> course = null; topic != null -> topic = null; chapter != null -> chapter = null; level != null -> level = null } }
-    BackHandler(enabled = level != null || showProgress || showSettings) { back() }
+    fun back() { when { feteSerie != null -> feteSerie = null; showSettings -> showSettings = false; showProgress -> showProgress = false; video != null -> video = null; exercise != null -> exercise = null; course != null -> course = null; topic != null -> topic = null; chapter != null -> chapter = null; level != null -> level = null } }
+    BackHandler(enabled = feteSerie != null || level != null || showProgress || showSettings) { back() }
+    // Étincelle de la flamme à chaque exercice réussi ; grand écran de fête uniquement si la série gagne un jour.
+    LaunchedEffect(progress.revision) {
+        if (progress.succesRevision > 0) {
+            etincelles++
+            val total = progress.serie
+            if (total > serieCelebree) {
+                serieCelebree = total
+                delay(1200)
+                feteSerie = total
+            }
+        }
+    }
     LaunchedEffect(retry) {
         loading = true
         try { val catalog = fetchChapters(context); chapters = catalog.chapters; files = catalog.files; error = false } catch (_: Exception) { error = true }
@@ -244,6 +274,7 @@ class MainActivity : ComponentActivity() {
             exercisesLoading = false
         }
     }
+    Box(Modifier.fillMaxSize()) {
     Scaffold(bottomBar = {
         NavigationBar {
             NavigationBarItem(selected = !showProgress && !showSettings, onClick = { showProgress = false; showSettings = false }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Accueil") })
@@ -253,7 +284,9 @@ class MainActivity : ComponentActivity() {
     }, topBar = {
         TopAppBar(title = { Text(if (showSettings) "Réglages" else if (showProgress) "Mon espace" else if (video != null) "Vidéo" else if (exercise != null) "Exercice" else if (course != null) "Cours" else topic?.title ?: chapter?.title ?: level?.label ?: "Quart d’Heure Maths") },
             navigationIcon = { if (level != null || showProgress || showSettings) IconButton(onClick = { back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour") } },
-            actions = { if (!showProgress && !showSettings && chapter != null && topic == null && video == null && exercise == null && course == null) {
+            actions = {
+                if (!showSettings) FlammeSerie(progress.serie, etincelles)
+                if (!showProgress && !showSettings && chapter != null && topic == null && video == null && exercise == null && course == null) {
                 val saved = progress.isFavorite(chapter!!.id)
                 IconButton(onClick = { progress.toggleFavorite(chapter!!.id) }) {
                     Icon(if (saved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, if (saved) "Retirer des favoris" else "Ajouter aux favoris")
@@ -261,9 +294,29 @@ class MainActivity : ComponentActivity() {
             } })
     }) { padding ->
         when {
-            showSettings -> SettingsContent(theme, onThemeChange, progress, Modifier.padding(padding))
+            showSettings -> SettingsContent(theme, accent, dark, onThemeChange, onAccentChange, progress, Modifier.padding(padding))
             showProgress -> LazyColumn(modifier = Modifier.padding(padding), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                item { AppHero("Mon espace", "Retrouve tes favoris et tes progrès.") }
+                item { AppHero("Mon espace", "Retrouve tes favoris et tes progrès.", Accents.par(accent)) }
+                item { Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
+                    Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("🔥", fontSize = 34.sp)
+                        Spacer(Modifier.width(14.dp))
+                        Column {
+                            Text("Série : ${progress.serie} jour${if (progress.serie > 1) "s" else ""}", style = MaterialTheme.typography.titleMedium)
+                            Text("Exercices réussis aujourd'hui : ${progress.exosAujourdhui}", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                } }
+                item { Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
+                    Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("🎯", fontSize = 30.sp)
+                        Spacer(Modifier.width(14.dp))
+                        Column {
+                            Text("Défis relevés : ${progress.defisReussis()}", style = MaterialTheme.typography.titleMedium)
+                            Text("Un défi par jour et par niveau, le même pour tout le monde.", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                } }
                 item { Text("Mes favoris", style = MaterialTheme.typography.titleLarge) }
                 val favoriteChapters = chapters.filter { progress.isFavorite(it.id) }
                 if (favoriteChapters.isEmpty()) item {
@@ -311,14 +364,14 @@ class MainActivity : ComponentActivity() {
                         TextButton(onClick = { exercise = exercises[index] }, modifier = Modifier.fillMaxWidth()) {
                             val item = exercises[index]
                             val state = progress.state(item.source + "|" + item.identity.ifEmpty { exerciseKey(item) })
-                            Text("Exercice ${index + 1}" + when { state.second -> "  ✓ Réussi"; state.first > 0 -> "  · Déjà essayé"; else -> "  →" })
+                            Text("Exercice ${index + 1}" + when { state.second -> "  Réussi ✓"; state.first > 0 -> "  · Déjà essayé"; else -> "  →" })
                         }
                     }
                     if (missingCount > 0) item { Text("$missingCount autre(s) exercice(s) ne sont pas encore disponibles en natif.", modifier = Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall) }
                 }
             }
             chapter != null -> LazyColumn(contentPadding = padding) {
-                item { Box(Modifier.padding(16.dp)) { AppHero(chapter!!.title, "${chapter!!.level} · ${chapter!!.section}") } }
+                item { Box(Modifier.padding(16.dp)) { AppHero(chapter!!.title, "${chapter!!.level} · ${chapter!!.section}", Accents.par(accent)) } }
                 item { Text("Les notions du chapitre", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
                 items(chapter!!.topics) { itemTopic ->
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -334,6 +387,19 @@ class MainActivity : ComponentActivity() {
             level != null -> LazyColumn(contentPadding = padding) {
                 val allInLevel = chapters.filter { it.level == level!!.id }
                 val filtered = allInLevel.filter { it.title.contains(search, ignoreCase = true) || it.section.contains(search, ignoreCase = true) }
+                item {
+                    val fait = progress.defiReussiAujourdhui(level!!.id)
+                    val acc = Accents.par(accent)
+                    Card(onClick = { defiOuvert = true }, modifier = Modifier.fillMaxWidth().padding(16.dp), shape = RoundedCornerShape(24.dp)) {
+                        Row(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(acc.heroHaut(), acc.heroBas()))).padding(18.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("🎯 Défi du jour", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                                Text(if (fait) "Réussi ✓ — reviens demain !" else "Un problème original t'attend", color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodySmall)
+                            }
+                            Text("→", color = Color.White, style = MaterialTheme.typography.titleLarge)
+                        }
+                    }
+                }
                 item {
                     OutlinedTextField(value = search, onValueChange = { search = it }, label = { Text("Rechercher un chapitre") },
                         singleLine = true, modifier = Modifier.fillMaxWidth().padding(16.dp), shape = RoundedCornerShape(20.dp))
@@ -374,7 +440,8 @@ class MainActivity : ComponentActivity() {
                     }
                 } else {
                 item {
-                    val heroColors = if (dark) listOf(Color(0xFF32244D), Color(0xFF264350)) else listOf(Color(0xFFEDE6FB), Color(0xFFE3F3FA))
+                    val accueil = Accents.par(accent)
+                    val heroColors = listOf(accueil.accueilHaut(dark), accueil.accueilBas(dark))
                     Card(modifier = Modifier.fillMaxWidth().padding(16.dp), shape = RoundedCornerShape(24.dp)) {
                         Column(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.linearGradient(heroColors)).padding(22.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
                             Image(painterResource(R.drawable.site_logo), "Logo Le Quart d’Heure Maths", modifier = Modifier.size(74.dp))
@@ -388,7 +455,7 @@ class MainActivity : ComponentActivity() {
                 listOf("Collège" to levels.take(4), "Lycée" to levels.drop(4)).forEach { (heading, group) ->
                     item { Text(heading, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) }
                     items(group) { l ->
-                        val groupColor = if (heading == "Collège") Color(0xFF6D28D9) else Color(0xFFF59E0B)
+                        val groupColor = Accents.par(accent).heroHaut()
                         Card(onClick = { level = l }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
                             shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                             Row(Modifier.fillMaxWidth().padding(18.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -412,34 +479,53 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        }
+        Confettis(confettisDefi, 45, Modifier.fillMaxSize())
+        feteSerie?.let { jours -> FeteSerie(jours, Accents.par(accent), dark) { feteSerie = null } }
     }
     if (confirmReset) AlertDialog(onDismissRequest = { confirmReset = false }, title = { Text("Effacer la progression ?") },
         text = { Text("Cette action efface les résultats enregistrés sur cet appareil.") },
         confirmButton = { TextButton(onClick = { progress.reset(); confirmReset = false }) { Text("Effacer") } },
         dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Annuler") } })
+    if (defiOuvert && level != null) DefiDialog(level!!, progress, Accents.par(accent), onReussi = { confettisDefi++ }) { defiOuvert = false }
 }
 
-@Composable private fun AppHero(title: String, subtitle: String) {
+@Composable private fun AppHero(title: String, subtitle: String, accent: AccentData) {
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
-        Column(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF27237D), Color(0xFF5B3EBE)))).padding(22.dp)) {
+        Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(accent.heroHaut(), accent.heroBas()))).padding(22.dp)) {
             Text(title, color = Color.White, style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(6.dp))
-            Text(subtitle, color = Color(0xFFE5E0FF), style = MaterialTheme.typography.bodyMedium)
+            Text(subtitle, color = Color.White.copy(alpha = 0.82f), style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
 
-@Composable private fun SettingsContent(theme: String, onThemeChange: (String) -> Unit, progress: LocalProgress, modifier: Modifier = Modifier) {
+@Composable private fun SettingsContent(theme: String, accent: String, dark: Boolean, onThemeChange: (String) -> Unit, onAccentChange: (String) -> Unit, progress: LocalProgress, modifier: Modifier = Modifier) {
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
     var legal by remember { mutableStateOf<String?>(null) }
     val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "—" }.getOrDefault("—") }
     LazyColumn(modifier = modifier, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { AppHero("À ta façon", "Personnalise ton expérience sur cet appareil.") }
+        item { AppHero("À ta façon", "Personnalise ton expérience sur cet appareil.", Accents.par(accent)) }
         item { Text("Apparence", style = MaterialTheme.typography.titleLarge) }
         items(listOf("automatic" to "Automatique", "light" to "Clair", "dark" to "Sombre")) { (value, label) ->
-            Row(Modifier.fillMaxWidth().selectable(selected = theme == value, role = Role.RadioButton, onClick = { onThemeChange(value) }), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().selectable(selected = theme == value, role = Role.RadioButton, onClick = { onThemeChange(value) }), verticalAlignment = Alignment.CenterVertically) {
                 RadioButton(selected = theme == value, onClick = null); Text(label, modifier = Modifier.padding(start = 8.dp))
+            }
+        }
+        item { Text("Couleur de l'app", style = MaterialTheme.typography.titleLarge) }
+        item { Text("Trente couleurs pour personnaliser l'app.", style = MaterialTheme.typography.bodySmall) }
+        items(Accents.tous.chunked(5)) { ligne ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                ligne.forEach { unAccent ->
+                    val choisi = unAccent.id == accent
+                    Box(Modifier.size(46.dp).clip(RoundedCornerShape(15.dp))
+                        .background(if (dark) Color(unAccent.dr / 255f, unAccent.dg / 255f, unAccent.db / 255f) else Color(unAccent.lr / 255f, unAccent.lg / 255f, unAccent.lb / 255f))
+                        .border(if (choisi) 3.dp else 1.dp, if (choisi) MaterialTheme.colorScheme.onSurface else Color.Gray.copy(alpha = 0.4f), RoundedCornerShape(15.dp))
+                        .selectable(selected = choisi, role = Role.RadioButton, onClick = { onAccentChange(unAccent.id) }), contentAlignment = Alignment.Center) {
+                        if (choisi) Text("✓", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
         }
         item { Text("Le site", style = MaterialTheme.typography.titleLarge) }
@@ -508,6 +594,8 @@ class MainActivity : ComponentActivity() {
     var checked by remember(exercise) { mutableStateOf(false) }
     var wasCorrect by remember(exercise) { mutableStateOf(false) }
     var hint by remember(exercise) { mutableStateOf(false) }
+    var confettis by remember(exercise) { mutableIntStateOf(0) }
+    var champActif by remember(exercise) { mutableIntStateOf(0) }
     val choices = current.choices.split("|").map { it.trim() }.filter { it.isNotEmpty() }
     val expected = current.answer.split("|").map { it.trim() }.filter { it.isNotEmpty() }
     val pairs = choices.map { it.replace("→", "->").split("->").map(String::trim) }
@@ -522,7 +610,8 @@ class MainActivity : ComponentActivity() {
         }
     }
     val canVerify = when (kind) { "ordre" -> arranged.size == choices.size; "associer" -> matches.size == pairs.size && pairs.indices.all { !matches[it].isNullOrEmpty() }; "completer" -> completionFields.isNotEmpty() && completionFields.all { !completed[it.index].isNullOrBlank() }; "nombre" -> plainNumber(number) != null; "vrai-faux" -> answers.size == choices.size; else -> selected.isNotEmpty() }
-    LazyColumn(modifier = modifier, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Box(modifier) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (illustration != null) item { Image(illustration, "Illustration de l’exercice", modifier = Modifier.fillMaxWidth().heightIn(max = 350.dp), contentScale = ContentScale.Fit) }
         item { Text(current.prompt, style = MaterialTheme.typography.titleMedium) }
         when (kind) {
@@ -546,7 +635,7 @@ class MainActivity : ComponentActivity() {
             "completer" -> items(completionPieces(current.choices) ?: emptyList()) { piece ->
                 val field = piece.field
                 if (field == null) Text(piece.text)
-                else if (field.choices.isEmpty()) OutlinedTextField(value = completed[field.index] ?: "", onValueChange = { completed[field.index] = it; checked = false }, label = { Text(if (field.fraction) "Fraction : numérateur/dénominateur" else "Réponse") }, singleLine = true)
+                else if (field.choices.isEmpty()) OutlinedTextField(value = completed[field.index] ?: "", onValueChange = { completed[field.index] = it; champActif = field.index; checked = false }, label = { Text(if (field.fraction) "Fraction : numérateur/dénominateur" else "Réponse") }, singleLine = true)
                 else Column {
                     field.choices.forEach { choice -> Row {
                         RadioButton(selected = completed[field.index] == choice, onClick = { completed[field.index] = choice; checked = false })
@@ -554,7 +643,10 @@ class MainActivity : ComponentActivity() {
                     } }
                 }
             }
-            "nombre" -> item { OutlinedTextField(value = number, onValueChange = { number = it; checked = false }, label = { Text("Réponse") }, singleLine = true) }
+            "nombre" -> item { Column {
+                OutlinedTextField(value = number, onValueChange = { number = it; checked = false }, label = { Text("Réponse") }, singleLine = true)
+                PaveNum { symbole -> number += symbole; checked = false }
+            } }
             "vrai-faux" -> items(choices.size) { index ->
                 Column {
                     Text(choices[index])
@@ -573,6 +665,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        if (kind == "completer") item { PaveNum { symbole -> if (champActif >= 0) { completed[champActif] = (completed[champActif] ?: "") + symbole; checked = false } } }
         item { Button(enabled = canVerify, onClick = {
             wasCorrect = when (kind) {
                 "ordre" -> arranged.toList() == choices
@@ -583,6 +676,7 @@ class MainActivity : ComponentActivity() {
                 else -> selected == expected.toSet()
             }
             checked = true; progress.record(exercise.source + "|" + exercise.identity.ifEmpty { exerciseKey(exercise) }, wasCorrect)
+            if (wasCorrect) confettis++
         }) { Text("Vérifier") } }
         if (checked) item {
             Text(if (wasCorrect) "Bonne réponse" else "Ce n’est pas encore ça", style = MaterialTheme.typography.titleMedium)
@@ -600,6 +694,8 @@ class MainActivity : ComponentActivity() {
                 shuffled = current.choices.split("|").map(String::trim).filter(String::isNotEmpty).shuffled()
             }) { Text("Refaire avec d’autres nombres") }
         }
+    }
+    Confettis(confettis, 30, Modifier.matchParentSize())
     }
 }
 
@@ -638,16 +734,133 @@ private fun readableCourse(text: String): String = text.replace("[retenir]", "\n
     .replace("[/retenir]", "\n").replace("[exemple]", "\nExemple\n").replace("[/exemple]", "\n")
     .replace("**", "").replace(Regex("(?m)^#{1,3}\\s*"), "")
 
+// Pavé de puissances : x², x³ et xⁿ, comme sur iOS.
+@Composable private fun PaveNum(inserer: (String) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf("x²" to "²", "x³" to "³", "xⁿ" to "^").forEach { (etiquette, symbole) ->
+            OutlinedButton(onClick = { inserer(symbole) }, modifier = Modifier.height(38.dp)) {
+                Text(etiquette, fontWeight = FontWeight.Bold)
+            }
+        }
+        Text("Puissances", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 4.dp))
+    }
+}
+
+// 🎯 Défi du jour : la graine est calculée comme sur iOS (FNV du « yyyy-MM-dd|niveau »),
+// donc le même problème apparaît le même jour sur iPhone et sur Android.
+private fun graineDefi(date: LocalDate, niveau: String): ULong {
+    var g = 0UL
+    for (octet in (date.toString() + "|" + niveau).encodeToByteArray()) {
+        g = g * 6364136223846793005UL + (octet.toInt() and 0xFF).toULong()
+    }
+    return g
+}
+
+private fun normaliserDefi(texte: String): String {
+    val sansAccents = Normalizer.normalize(texte.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
+    return sansAccents.replace(" ", "").replace(",", ".")
+}
+
+private fun defiEgal(saisie: String, attendue: String): Boolean {
+    val d = normaliserDefi(saisie); val a = normaliserDefi(attendue)
+    if (d.isEmpty()) return false
+    val nd = d.toDoubleOrNull(); val na = a.toDoubleOrNull()
+    return if (nd != null && na != null) kotlin.math.abs(nd - na) <= maxOf(0.0000005, kotlin.math.abs(na) * 0.000001) else d == a
+}
+
+@Composable private fun DefiDialog(niveau: Level, progress: LocalProgress, accent: AccentData, onReussi: () -> Unit, onFermer: () -> Unit) {
+    val graine = remember(niveau.id) { graineDefi(LocalDate.now(), niveau.id) }
+    val graineHier = remember(niveau.id) { graineDefi(LocalDate.now().minusDays(1), niveau.id) }
+    val pb = remember(graine) { BanqueDefis.probleme(niveau.id, graine, graineHier) }
+    var dejaFait by remember(graine) { mutableStateOf(progress.defiReussiAujourdhui(niveau.id)) }
+    var indiceVu by remember(graine) { mutableStateOf(false) }
+    var saisie by remember(graine) { mutableStateOf("") }
+    var faux by remember(graine) { mutableStateOf(false) }
+    AlertDialog(onDismissRequest = onFermer, title = { Text("🎯 Défi du jour — ${niveau.label}") },
+        text = {
+            if (pb == null) Text("Le défi de ce niveau arrive bientôt.")
+            else Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(pb.enonce)
+                Spacer(Modifier.height(10.dp))
+                if (dejaFait) {
+                    Text("Réussi ✓", color = Color(0xFF16A34A), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(6.dp))
+                    Text(pb.explication, style = MaterialTheme.typography.bodySmall)
+                    Text("Le défi n'est pas compté comme réussi deux fois — reviens demain pour un nouveau problème !", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
+                } else {
+                    TextButton(onClick = { indiceVu = !indiceVu }) { Text(if (indiceVu) "Masquer l'indice" else "💡 Indice") }
+                    if (indiceVu) Text(pb.indice, style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(value = saisie, onValueChange = { saisie = it; faux = false }, label = { Text("Ta réponse") }, singleLine = true)
+                    if (faux) Text("Ce n'est pas encore ça… Essaye encore, ou regarde l'indice.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
+                }
+            }
+        },
+        confirmButton = {
+            when {
+                pb == null || dejaFait -> TextButton(onClick = onFermer) { Text("Fermer") }
+                else -> TextButton(enabled = saisie.isNotBlank(), onClick = {
+                    if (defiEgal(saisie, pb.reponse)) {
+                        progress.defiReussi(niveau.id)
+                        dejaFait = true
+                        onReussi()
+                    } else faux = true
+                }) { Text("Valider") }
+            }
+        },
+        dismissButton = if (pb != null && !dejaFait) TextButton(onClick = onFermer) { Text("Fermer") } else null)
+}
+
 private class LocalProgress(context: Context) {
     private val preferences = context.getSharedPreferences("local_progress_v1", Context.MODE_PRIVATE)
+    private val daily = context.getSharedPreferences("local.daily.v1", Context.MODE_PRIVATE)
+    private val defisPrefs = context.getSharedPreferences("local.challenges.v1", Context.MODE_PRIVATE)
     var revision by mutableIntStateOf(0)
+        private set
+    var succesRevision by mutableIntStateOf(0)
         private set
     private fun data(): JSONObject = try { JSONObject(preferences.getString("records", "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
     fun record(key: String, correct: Boolean) {
         val all = data(); val old = all.optJSONObject(key) ?: JSONObject()
         val item = JSONObject().put("attempts", old.optInt("attempts", 0) + 1).put("solved", old.optBoolean("solved", false) || correct)
         all.put(key, item); preferences.edit().putString("records", all.toString()).apply(); revision++
+        // 🔥 Comme sur iOS : la série avance dès qu'un exercice est travaillé.
+        actualiserStreak()
+        if (correct) { succesRevision++; enregistrerJour() }
     }
+    // 🔥 Série de jours (local.streak) : un jour compte dès qu'un exercice est travaillé.
+    private fun actualiserStreak() {
+        val aujourd = LocalDate.now().toString()
+        val hier = LocalDate.now().minusDays(1).toString()
+        val dernier = daily.getString("dernier", "") ?: ""
+        if (dernier == aujourd) return
+        val total = if (dernier == hier) daily.getInt("serie", 0) + 1 else 1
+        daily.edit().putInt("serie", total).putString("dernier", aujourd).apply()
+    }
+    // 📅 Exercices réussis aujourd'hui, comme sur iOS (local.daily.v1).
+    private fun enregistrerJour() {
+        val aujourd = LocalDate.now().toString()
+        val n = if (daily.getString("jour", "") == aujourd) daily.getInt("exos", 0) + 1 else 1
+        daily.edit().putString("jour", aujourd).putInt("exos", n).apply()
+    }
+    val serie: Int get() { val ignore = revision; return daily.getInt("serie", 0) }
+    val exosAujourdhui: Int get() {
+        val ignore = revision
+        return if (daily.getString("jour", "") == LocalDate.now().toString()) daily.getInt("exos", 0) else 0
+    }
+    // 🎯 Un défi réussi est daté : un par jour et par niveau au plus (local.challenges.v1).
+    fun defiReussi(niveau: String) {
+        val cle = LocalDate.now().toString() + "|" + niveau
+        val ensemble = defisPrefs.getStringSet("defis", emptySet())?.toMutableSet() ?: mutableSetOf()
+        if (!ensemble.add(cle)) return
+        defisPrefs.edit().putStringSet("defis", ensemble).apply()
+        revision++
+    }
+    fun defiReussiAujourdhui(niveau: String): Boolean {
+        val ignore = revision
+        return (defisPrefs.getStringSet("defis", emptySet()) ?: emptySet()).contains(LocalDate.now().toString() + "|" + niveau)
+    }
+    fun defisReussis(): Int { val ignore = revision; return (defisPrefs.getStringSet("defis", emptySet()) ?: emptySet()).size }
     val solvedCount: Int get() { val ignored = revision; val all = data(); return all.keys().asSequence().count { all.optJSONObject(it)?.optBoolean("solved", false) == true } }
     val attemptCount: Int get() { val ignored = revision; val all = data(); return all.keys().asSequence().sumOf { all.optJSONObject(it)?.optInt("attempts", 0) ?: 0 } }
     fun state(key: String): Pair<Int, Boolean> {
@@ -660,5 +873,5 @@ private class LocalProgress(context: Context) {
         if (!favorites.add(id)) favorites.remove(id)
         preferences.edit().putStringSet("favorites", favorites).apply(); revision++
     }
-    fun reset() { preferences.edit().remove("records").apply(); revision++ }
+    fun reset() { preferences.edit().remove("records").apply(); daily.edit().clear().apply(); defisPrefs.edit().clear().apply(); succesRevision = 0; revision++ }
 }
