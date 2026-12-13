@@ -529,7 +529,7 @@ class MainActivity : ComponentActivity() {
     LaunchedEffect(level, chapters, files) {
         val l = level ?: return@LaunchedEffect
         if (mesAuto && autoFichiers.isEmpty()) {
-            autoFichiers = files.filter { f -> chapters.any { it.level == l.id && canonical(it.title) == canonical(f.chapter) && canonChapitre(it.title).contains("automatisme") } }
+            autoFichiers = files.filter { f -> chapters.any { it.level == l.id && estChapitreEntree(it.title) && canonical(it.title) == canonical(f.chapter) } }
         }
     }
     Box(Modifier.fillMaxSize()) {
@@ -658,11 +658,36 @@ class MainActivity : ComponentActivity() {
                 }
             }
             level != null -> {
-                val chapitresAuto = chapters.filter { it.level == level!!.id && canonChapitre(it.title).contains("automatisme") }
+                val chapitreEntree = chapters.firstOrNull { it.level == level!!.id && estChapitreEntree(it.title) }
+                val chapitresOrdinaires = chapters.filter { it.level == level!!.id && !estChapitreEntree(it.title) }
                 LazyColumn(contentPadding = padding) {
-                    val fait = progress.defiReussiAujourdhui(level!!.id)
-                    val acc = Accents.par(apparence.accent)
-                    item {
+                    if (chapitreEntree != null) item {
+                        Card(onClick = {
+                                autoFichiers = files.filter { canonChapitre(it.chapter) == canonChapitre(chapitreEntree.title) }
+                                mesAuto = true
+                            }, modifier = Modifier.fillMaxWidth().padding(16.dp), shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                            Row(Modifier.padding(17.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(52.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f), RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+                                    Text("🎒", fontSize = 26.sp)
+                                }
+                                Spacer(Modifier.width(14.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text("Mes automatismes de ${level!!.label}", style = MaterialTheme.typography.titleMedium)
+                                    Text("Pour chaque chapitre : ce que je dois maîtriser et ce que je consolide cette année · questions flash", style = MaterialTheme.typography.bodySmall)
+                                }
+                                Text("C'est parti →", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                    if (chapitresOrdinaires.isNotEmpty()) item {
+                        CarteSurprise(chapitresOrdinaires, files) { c, t2 ->
+                            chapter = c; topic = Topic(t2, emptyList())
+                        }
+                    }
+                    if (chapitresOrdinaires.isNotEmpty()) item {
+                        val fait = progress.defiReussiAujourdhui(level!!.id)
+                        val acc = Accents.par(apparence.accent)
                         Card(onClick = { defiOuvert = true }, modifier = Modifier.fillMaxWidth().padding(16.dp), shape = RoundedCornerShape(24.dp)) {
                             Row(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(acc.heroHaut(), acc.heroBas()))).padding(18.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
@@ -673,20 +698,12 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
-                    if (chapitresAuto.isNotEmpty()) item {
-                        CarteLigne("🎒", "Mes automatismes de ${level!!.label}", "Les réflexes du niveau, chapitre par chapitre", acc, dark) {
-                            level = level
-                            autoFichiers = files.filter { f -> chapitresAuto.any { canonical(it.title) == canonical(f.chapter) } }
-                            mesAuto = true
-                        }
-                    }
                     item {
                         OutlinedTextField(value = search, onValueChange = { search = it }, label = { Text("Rechercher un chapitre") },
                             singleLine = true, modifier = Modifier.fillMaxWidth().padding(16.dp), shape = RoundedCornerShape(20.dp))
                     }
-                    val allInLevel = chapters.filter { it.level == level!!.id && !canonChapitre(it.title).contains("automatisme") }
-                    val filtered = allInLevel.filter { it.title.contains(search, ignoreCase = true) || it.section.contains(search, ignoreCase = true) }
-                    if (allInLevel.isEmpty()) item { Text("Les cours de ce niveau arrivent progressivement.", modifier = Modifier.padding(16.dp)) }
+                    val filtered = chapitresOrdinaires.filter { it.title.contains(search, ignoreCase = true) || it.section.contains(search, ignoreCase = true) }
+                    if (chapitresOrdinaires.isEmpty()) item { Text("Les cours de ce niveau arrivent progressivement.", modifier = Modifier.padding(16.dp)) }
                     else if (filtered.isEmpty()) item { Text("Aucun chapitre trouvé.", modifier = Modifier.padding(16.dp)) }
                     items(filtered) { c ->
                         Card(onClick = { chapter = c }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
@@ -697,9 +714,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
-                    item { CarteSurprise(chapters.filter { it.level == level!!.id && !canonChapitre(it.title).contains("automatisme") }, files) { c, t2 ->
-                        level = level; chapter = c; topic = Topic(t2, emptyList())
-                    } }
+                    item { Text("La progression reste sur cet appareil.", modifier = Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall) }
                 }
             }
             else -> {
@@ -863,6 +878,10 @@ class MainActivity : ComponentActivity() {
     else Text(readableCourse(texte), style = MaterialTheme.typography.titleMedium)
 }
 
+
+// Chapitres « Mes automatismes de … » : comme sur le site (6e → 3e seulement).
+internal fun estChapitreEntree(titre: String): Boolean =
+    Regex("^\\s*mes automatismes|automatismes?\\s*[-–:]\\s*en arrivant|à maîtriser en arrivant", RegexOption.IGNORE_CASE).containsMatchIn(titre)
 
 internal fun levelInfoLine(videos: Int, notions: Int): String {
     val parts = mutableListOf<String>()
@@ -1718,7 +1737,7 @@ internal class LocalProgress(context: Context) {
         videosPrefs.edit().putStringSet("vues", ensemble).apply(); videosVues = ensemble
     }
     fun annonceVue(id: String): Boolean { val ignore = revision; return diversPrefs.getString("annonce.vue", "") == id }
-    fun marquerAnnonceVue(id: String) { diversPrefs.edit().putString("annonce.vue", id).apply() }
+    fun marquerAnnonceVue(id: String) { diversPrefs.edit().putString("annonce.vue", id).apply(); revision++ }
     fun definirDernierChapitre(id: String) { diversPrefs.edit().putString("dernier.chapitre", id).apply(); lastChapter = id }
     fun definirNiveauPrefere(niveau: String) { diversPrefs.edit().putString("niveau.prefere", niveau).apply(); niveauPrefere = niveau }
     val defisJours: List<String> get() {
