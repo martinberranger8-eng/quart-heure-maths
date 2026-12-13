@@ -4912,87 +4912,95 @@ struct MySpaceView: View {
     @State private var videosVuesListees: [(id: String, titre: String, sousTitre: String)] = []
     // 🚀 Le gros du travail (décodage des fichiers d'exercices, empreintes stables) tourne
     // hors de l'écran principal et une seule fois : plus de freeze en arrivant sur l'onglet.
-    @State private var docsFichiers: [String: ExerciseDocument] = [:]
     @State private var cartesFichiers: [String: [CarteExercise]] = [:]
     private struct CarteExercise {
         let identite: String
         let index: Int
         let sousPartie: String
         let hors: Bool
+        let canon: String
     }
     @MainActor private func chargerTout() async {
         let fichiers = catalog.exerciseFiles
         let records = progress.records
-        var docs = docsFichiers
-        var cartes = cartesFichiers
-        let manquants = fichiers.filter { docs[$0.fichier] == nil }
-        if !manquants.isEmpty {
-            let donnees: [(String, Data?)] = manquants.map { ($0.fichier, CatalogStore.shared.exerciseData($0.fichier)) }
-            let (docsCalcules, cartesCalculees) = await Task.detached(priority: .utility) {
-                var d: [String: ExerciseDocument] = [:]
-                var c: [String: [CarteExercise]] = [:]
-                for (fichier, donnee) in donnees {
-                    guard let donnee, let doc = try? JSONDecoder().decode(ExerciseDocument.self, from: donnee) else { continue }
-                    let keyCounts = Dictionary(doc.exercices.map { (exerciseKey($0), 1) }, uniquingKeysWith: +)
-                    c[fichier] = doc.exercices.enumerated().map { (index, ex) in
-                        let key = exerciseKey(ex)
-                        return CarteExercise(identite: keyCounts[key, default: 0] > 1 ? "\(key)-\(index)" : key,
-                                             index: index, sousPartie: ex.sousPartie, hors: horsCompte(ex))
+        let videosVues = Array(progress.videosVues)
+        // Instantanés légers : les canons sont précalculés une seule fois, ici,
+        // pour qu'aucune expression régulière ne tourne dans les boucles.
+        let structure = catalog.chapters.map { chapter in
+            (section: chapter.section,
+             canon: canonicalChapter(chapter.chapitre),
+             niveau: chapter.niveau,
+             topics: chapter.sousParties.map { (canon: canonicalChapter($0.label), label: $0.label) },
+             titresVideos: chapter.sousParties.flatMap { sp in sp.videos.compactMap { youtubeID($0) }.map { ($0, chapterParts(chapter.chapitre).title, sp.label) } })
+        }
+        let fichiersLeger = fichiers.map { (fichier: $0.fichier, niveau: $0.niveau, canon: canonicalChapter($0.chapitre)) }
+        let cartesEntree = cartesFichiers
+        let donneesManquantes: [(String, Data?)] = fichiersLeger.filter { cartesEntree[$0.fichier] == nil }
+            .map { ($0.fichier, CatalogStore.shared.exerciseData($0.fichier)) }
+        let docsEntree = fichiersLeger.reduce(into: [String: ExerciseDocument]()) { acc, f in
+            if acc[f.fichier] == nil, let doc = CatalogStore.shared.decodedExercise(f.fichier) { acc[f.fichier] = doc }
+        }
+        // 🚀 Tout le gros du calcul tourne hors de l'écran principal : l'onglet
+        // « Mon espace » s'ouvre instantanément, sans jamais bloquer l'interface.
+        let (cartesComplet, aRevoirCalcules, domainesCalcules, videosCalculees) = await Task.detached(priority: .userInitiated) { () -> ([String: [CarteExercise]], [ExerciseRecord], [(section: String, solved: Int, available: Int)], [(id: String, titre: String, sousTitre: String)]) in
+            var docs = docsEntree
+            var c = cartesEntree
+            for (fichier, donnee) in donneesManquantes {
+                guard let donnee, docs[fichier] == nil, let doc = try? JSONDecoder().decode(ExerciseDocument.self, from: donnee) else { continue }
+                docs[fichier] = doc
+            }
+            for f in fichiersLeger where c[f.fichier] == nil {
+                guard let doc = docs[f.fichier] else { continue }
+                let keyCounts = Dictionary(doc.exercices.map { (exerciseKey($0), 1) }, uniquingKeysWith: +)
+                c[f.fichier] = doc.exercices.enumerated().map { (index, ex) in
+                    let key = exerciseKey(ex)
+                    return CarteExercise(identite: keyCounts[key, default: 0] > 1 ? "\(key)-\(index)" : key,
+                                         index: index, sousPartie: ex.sousPartie, hors: horsCompte(ex),
+                                         canon: canonicalChapter(ex.sousPartie))
+                }
+            }
+            // Exercices à revoir : tentés sans succès, et encore jouables.
+            var aRevoir: [ExerciseRecord] = []
+            for f in fichiersLeger {
+                guard let carte = c[f.fichier], let doc = docs[f.fichier] else { continue }
+                for entree in carte {
+                    let ex = doc.exercices[entree.index]
+                    guard supportedExercise(ex) else { continue }
+                    if let etat = records[f.fichier + "|" + entree.identite], etat.attempts > 0, !etat.solved {
+                        aRevoir.append(ExerciseRecord(exercise: ex, source: f.fichier, identity: entree.identite, alternatives: []))
                     }
-                    d[fichier] = doc
-                }
-                return (d, c)
-            }.value
-            for (fichier, doc) in docsCalcules { docs[fichier] = doc }
-            for (fichier, carte) in cartesCalculees { cartes[fichier] = carte }
-            docsFichiers = docs
-            cartesFichiers = cartes
-        }
-        // Exercices déjà tentés sans succès (léger : les cartes sont prêtes).
-        var resultats: [ExerciseRecord] = []
-        for file in fichiers {
-            guard let carte = cartes[file.fichier], let doc = docs[file.fichier] else { continue }
-            for entree in carte {
-                let ex = doc.exercices[entree.index]
-                guard supportedExercise(ex) else { continue }
-                if let etat = records[file.fichier + "|" + entree.identite], etat.attempts > 0, !etat.solved {
-                    resultats.append(ExerciseRecord(exercise: ex, source: file.fichier, identity: entree.identite, alternatives: []))
                 }
             }
-        }
-        aRevoir = Array(resultats.prefix(20))
-        var titres: [String: (String, String)] = [:]
-        for chapter in catalog.chapters {
-            for sp in chapter.sousParties {
-                for v in sp.videos {
-                    if let id = youtubeID(v) { titres[id] = (chapterParts(chapter.chapitre).title, sp.label) }
-                }
-            }
-        }
-        videosVuesListees = progress.videosVues.prefix(12).map { id in
-            (id, titres[id]?.0 ?? "Vidéo", titres[id]?.1 ?? "Regarder à nouveau")
-        }
-        // Réussites et exercices disponibles, agrégés par domaine du site.
-        var parSection: [String: (solved: Int, available: Int)] = [:]
-        for chapter in catalog.chapters {
-            let files = fichiers.filter { $0.niveau == chapter.niveau && canonicalChapter($0.chapitre) == canonicalChapter(chapter.chapitre) }
-            for topic in chapter.sousParties {
-                for file in files {
-                    guard let carte = cartes[file.fichier] else { continue }
-                    for entree in carte {
-                        guard !entree.hors, canonicalChapter(entree.sousPartie) == canonicalChapter(topic.label) else { continue }
-                        parSection[chapter.section, default: (0, 0)].available += 1
-                        if let etat = records[file.fichier + "|" + entree.identite], etat.solved {
-                            parSection[chapter.section, default: (0, 0)].solved += 1
+            // Domaines : comparaisons directes de canons précalculés, zéro regex.
+            var parSection: [String: (solved: Int, available: Int)] = [:]
+            for chapitre in structure {
+                let fichiersDuChapitre = fichiersLeger.filter { $0.niveau == chapitre.niveau && $0.canon == chapitre.canon }
+                for topic in chapitre.topics {
+                    for f in fichiersDuChapitre {
+                        guard let carte = c[f.fichier] else { continue }
+                        for entree in carte where !entree.hors && entree.canon == topic.canon {
+                            parSection[chapitre.section, default: (0, 0)].available += 1
+                            if let etat = records[f.fichier + "|" + entree.identite], etat.solved {
+                                parSection[chapitre.section, default: (0, 0)].solved += 1
+                            }
                         }
                     }
                 }
             }
-        }
-        domainesStats = parSection
-            .filter { $0.value.available > 0 }
-            .map { (section: $0.key, solved: $0.value.solved, available: $0.value.available) }
-            .sorted { $0.available > $1.available }
+            let domaines = parSection.filter { $0.value.available > 0 }
+                .map { (section: $0.key, solved: $0.value.solved, available: $0.value.available) }
+                .sorted { $0.available > $1.available }
+            var titres: [String: (String, String)] = [:]
+            for chapitre in structure { for v in chapitre.titresVideos { titres[v.0] = (v.1, v.2) } }
+            let videos = videosVues.prefix(12).map { id in
+                (id: id, titre: titres[id]?.0 ?? "Vidéo", sousTitre: titres[id]?.1 ?? "Regarder à nouveau")
+            }
+            return (c, Array(aRevoir.prefix(20)), domaines, videos)
+        }.value
+        cartesFichiers = cartesComplet
+        aRevoir = aRevoirCalcules
+        domainesStats = domainesCalcules
+        videosVuesListees = videosCalculees
     }
     private func fichier(_ source: String) -> ExerciseFile? {
         catalog.exerciseFiles.first { $0.fichier == source }
