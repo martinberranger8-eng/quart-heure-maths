@@ -992,7 +992,7 @@ struct PastilleFlamme: View {
             }
         }
         .padding(.top, 4).padding(.trailing, 10)
-        .accessibilityLabel("\(progress.streakJours) jours d’entraînement d’affilée")
+        .accessibilityLabel("\(progress.streakJours) jours d’entraînement d’affilé")
         .accessibilityIdentifier("streak.badge")
     }
     // Le nombre total d'exercices réussis sur l'app : la flamme réagit à chaque nouveau succès.
@@ -4859,177 +4859,23 @@ struct MySpaceView: View {
                         progressTile(value: "\(progress.solvedCount)", title: "Exercices réussis", icon: "checkmark.circle.fill")
                         progressTile(value: "\(progress.videosVues.count)", title: "Vidéos vues", icon: "play.rectangle.fill")
                         progressTile(value: "\(progress.attemptCount)", title: "Tentatives", icon: "pencil")
-                        progressTile(value: "\(progress.streakJours)", title: progress.streakJours > 1 ? "Jours d’affilée 🔥" : "Jour d’affilée 🔥", icon: "flame.fill")
+                        progressTile(value: "\(progress.streakJours)", title: progress.streakJours > 1 ? "Jours d’affilé 🔥" : "Jour d’affilé 🔥", icon: "flame.fill")
                         progressTile(value: "\(Set(progress.defis.map { String($0.split(separator: "|").first ?? Substring($0)) }).count)", title: "Défis réussis 🎯", icon: "target")
                     }
                     Text("Cette semaine").font(.title3.bold())
                     HStack(spacing: 0) {
                         ForEach(0..<7, id: \.self) { i in jourSemaine(offset: 6 - i) }
                     }.padding(17).modifier(SiteCard())
-                    if !domainesStats.isEmpty {
-                        Text("Par domaine").font(.title3.bold())
-                        VStack(alignment: .leading, spacing: 14) {
-                            ForEach(domainesStats, id: \.section) { d in
-                                let tint = chapterTint(d.section)
-                                VStack(alignment: .leading, spacing: 6) {
-                                    HStack(spacing: 9) {
-                                        RoundedRectangle(cornerRadius: 3).fill(tint).frame(width: 14, height: 14)
-                                        Text(d.section).font(.subheadline.bold())
-                                        Spacer()
-                                        Text("\(d.solved)/\(d.available)").font(.caption.bold()).monospacedDigit().foregroundStyle(.secondary)
-                                    }
-                                    ProgressView(value: Double(d.solved) / Double(d.available)).tint(tint)
-                                }
-                            }
-                        }.padding(17).modifier(SiteCard())
-                    }
                     Label("Ces résultats restent sur cet appareil ; ils ne sont pas synchronisés avec le site.", systemImage: "lock.shield")
                         .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(18).modifier(SiteCard())
-                    Text("À revoir").font(.title3.bold())
-                    if aRevoir.isEmpty {
-                        Label("Aucun exercice à revoir : continue comme ça !", systemImage: "sparkles")
-                            .font(.subheadline).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(18).modifier(SiteCard())
-                    } else {
-                        ForEach(Array(aRevoir.enumerated()), id: \.offset) { _, record in
-                            NavigationLink { NativeExerciseView(record: record) } label: {
-                                HStack(spacing: 12) {
-                                    Image(systemName: "arrow.triangle.2.circlepath").foregroundStyle(Color(red: 0.72, green: 0.44, blue: 0.02))
-                                        .frame(width: 40, height: 40).background(Color(red: 0.98, green: 0.75, blue: 0.15).opacity(0.18), in: RoundedRectangle(cornerRadius: 12))
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text(record.exercise.sousPartie.isEmpty ? "Exercice à revoir" : record.exercise.sousPartie).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(2)
-                                        if let file = fichier(record.source) {
-                                            Text(levelName(file.niveau) + " · " + chapterParts(file.chapitre).title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                                        }
-                                    }
-                                    Spacer(minLength: 0)
-                                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Color(red: 0.72, green: 0.44, blue: 0.02))
-                                }.padding(15).modifier(SiteCard())
-                            }.buttonStyle(.plain)
-                        }
-                        Text("Les exercices déjà essayés sans succès, pour les retenter quand tu veux.").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4)
-                    }
-                    if !videosVuesListees.isEmpty {
-                        Text("Mes vidéos vues").font(.title3.bold())
-                        ForEach(videosVuesListees, id: \.id) { v in
-                            NavigationLink { VideoPlayerView(videoID: v.id) } label: {
-                                HStack(spacing: 12) {
-                                    Image(systemName: "play.rectangle.fill").foregroundStyle(Color(red: 0.85, green: 0.22, blue: 0.27))
-                                        .frame(width: 40, height: 40).background(Color(red: 0.85, green: 0.22, blue: 0.27).opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(v.titre).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
-                                        Text(v.sousTitre).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                                    }
-                                    Spacer(minLength: 0)
-                                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Color(red: 0.85, green: 0.22, blue: 0.27))
-                                }.padding(15).modifier(SiteCard())
-                            }.buttonStyle(.plain)
-                        }
-                    }
                     Button("Effacer ma progression", role: .destructive) { confirm = true }.font(.subheadline.bold()).padding(.horizontal, 4)
                 }.frame(maxWidth: 700).padding(16).padding(.bottom, 24)
             }.scrollIndicators(.hidden).background(SiteBackground())
             .navigationTitle("Mon espace").navigationBarTitleDisplayMode(.inline)
-            .task(id: "\(catalog.exerciseFiles.count)|\(progress.records.count)") { await chargerTout() }
             .confirmationDialog("Effacer toute la progression sur cet appareil ?", isPresented: $confirm, titleVisibility: .visible) {
                 Button("Effacer", role: .destructive) { progress.reset() }
             }
         }.tint(SitePalette.indigo)
-    }
-    // Les exercices déjà tentés sans succès : reconstruits depuis la progression locale.
-    @State private var aRevoir: [ExerciseRecord] = []
-    @State private var domainesStats: [(section: String, solved: Int, available: Int)] = []
-    @State private var videosVuesListees: [(id: String, titre: String, sousTitre: String)] = []
-    // 🚀 Le gros du travail (décodage des fichiers d'exercices, empreintes stables) tourne
-    // hors de l'écran principal et une seule fois : plus de freeze en arrivant sur l'onglet.
-    @State private var cartesFichiers: [String: [CarteExercise]] = [:]
-    private struct CarteExercise {
-        let identite: String
-        let index: Int
-        let sousPartie: String
-        let hors: Bool
-        let canon: String
-    }
-    @MainActor private func chargerTout() async {
-        let fichiers = catalog.exerciseFiles
-        let records = progress.records
-        let videosVues = Array(progress.videosVues)
-        // Instantanés légers : les canons sont précalculés une seule fois, ici,
-        // pour qu'aucune expression régulière ne tourne dans les boucles.
-        let structure = catalog.chapters.map { chapter in
-            (section: chapter.section,
-             canon: canonicalChapter(chapter.chapitre),
-             niveau: chapter.niveau,
-             topics: chapter.sousParties.map { (canon: canonicalChapter($0.label), label: $0.label) },
-             titresVideos: chapter.sousParties.flatMap { sp in sp.videos.compactMap { youtubeID($0) }.map { ($0, chapterParts(chapter.chapitre).title, sp.label) } })
-        }
-        let fichiersLeger = fichiers.map { (fichier: $0.fichier, niveau: $0.niveau, canon: canonicalChapter($0.chapitre)) }
-        let cartesEntree = cartesFichiers
-        let donneesManquantes: [(String, Data?)] = fichiersLeger.filter { cartesEntree[$0.fichier] == nil }
-            .map { ($0.fichier, CatalogStore.shared.exerciseData($0.fichier)) }
-        let docsEntree = fichiersLeger.reduce(into: [String: ExerciseDocument]()) { acc, f in
-            if acc[f.fichier] == nil, let doc = CatalogStore.shared.decodedExercise(f.fichier) { acc[f.fichier] = doc }
-        }
-        // 🚀 Tout le gros du calcul tourne hors de l'écran principal : l'onglet
-        // « Mon espace » s'ouvre instantanément, sans jamais bloquer l'interface.
-        let (cartesComplet, aRevoirCalcules, domainesCalcules, videosCalculees) = await Task.detached(priority: .userInitiated) { () -> ([String: [CarteExercise]], [ExerciseRecord], [(section: String, solved: Int, available: Int)], [(id: String, titre: String, sousTitre: String)]) in
-            var docs = docsEntree
-            var c = cartesEntree
-            for (fichier, donnee) in donneesManquantes {
-                guard let donnee, docs[fichier] == nil, let doc = try? JSONDecoder().decode(ExerciseDocument.self, from: donnee) else { continue }
-                docs[fichier] = doc
-            }
-            for f in fichiersLeger where c[f.fichier] == nil {
-                guard let doc = docs[f.fichier] else { continue }
-                let keyCounts = Dictionary(doc.exercices.map { (exerciseKey($0), 1) }, uniquingKeysWith: +)
-                c[f.fichier] = doc.exercices.enumerated().map { (index, ex) in
-                    let key = exerciseKey(ex)
-                    return CarteExercise(identite: keyCounts[key, default: 0] > 1 ? "\(key)-\(index)" : key,
-                                         index: index, sousPartie: ex.sousPartie, hors: horsCompte(ex),
-                                         canon: canonicalChapter(ex.sousPartie))
-                }
-            }
-            // Exercices à revoir : tentés sans succès, et encore jouables.
-            var aRevoir: [ExerciseRecord] = []
-            for f in fichiersLeger {
-                guard let carte = c[f.fichier], let doc = docs[f.fichier] else { continue }
-                for entree in carte {
-                    let ex = doc.exercices[entree.index]
-                    guard supportedExercise(ex) else { continue }
-                    if let etat = records[f.fichier + "|" + entree.identite], etat.attempts > 0, !etat.solved {
-                        aRevoir.append(ExerciseRecord(exercise: ex, source: f.fichier, identity: entree.identite, alternatives: []))
-                    }
-                }
-            }
-            // Domaines : comparaisons directes de canons précalculés, zéro regex.
-            var parSection: [String: (solved: Int, available: Int)] = [:]
-            for chapitre in structure {
-                let fichiersDuChapitre = fichiersLeger.filter { $0.niveau == chapitre.niveau && $0.canon == chapitre.canon }
-                for topic in chapitre.topics {
-                    for f in fichiersDuChapitre {
-                        guard let carte = c[f.fichier] else { continue }
-                        for entree in carte where !entree.hors && entree.canon == topic.canon {
-                            parSection[chapitre.section, default: (0, 0)].available += 1
-                            if let etat = records[f.fichier + "|" + entree.identite], etat.solved {
-                                parSection[chapitre.section, default: (0, 0)].solved += 1
-                            }
-                        }
-                    }
-                }
-            }
-            let domaines = parSection.filter { $0.value.available > 0 }
-                .map { (section: $0.key, solved: $0.value.solved, available: $0.value.available) }
-                .sorted { $0.available > $1.available }
-            var titres: [String: (String, String)] = [:]
-            for chapitre in structure { for v in chapitre.titresVideos { titres[v.0] = (v.1, v.2) } }
-            let videos = videosVues.prefix(12).map { id in
-                (id: id, titre: titres[id]?.0 ?? "Vidéo", sousTitre: titres[id]?.1 ?? "Regarder à nouveau")
-            }
-            return (c, Array(aRevoir.prefix(20)), domaines, videos)
-        }.value
-        cartesFichiers = cartesComplet
-        aRevoir = aRevoirCalcules
-        domainesStats = domainesCalcules
-        videosVuesListees = videosCalculees
     }
     private func fichier(_ source: String) -> ExerciseFile? {
         catalog.exerciseFiles.first { $0.fichier == source }

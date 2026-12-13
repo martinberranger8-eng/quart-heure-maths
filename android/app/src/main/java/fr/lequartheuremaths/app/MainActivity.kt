@@ -1017,62 +1017,14 @@ internal fun levelInfoLine(videos: Int, notions: Int): String {
     onOuvrirVideo: (String) -> Unit, onEffacer: () -> Unit
 ) {
     val accent = Accents.par(apparence.accent)
-    val context = LocalContext.current
-    var aRevoir by remember { mutableStateOf<List<Exercise>>(emptyList()) }
-    var domaines by remember { mutableStateOf<List<Triple<String, Int, Int>>>(emptyList()) }
-    var videosListees by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
-    LaunchedEffect(progress.revision, files.size) {
-        val resultat = withContext(Dispatchers.IO) {
-            val revoirs = mutableListOf<Exercise>()
-            val dispoParSection = mutableMapOf<String, Int>()
-            val resoluParSection = mutableMapOf<String, Int>()
-            for (file in files) {
-                val brut = store.exerciseData(file.name) ?: continue
-                val originals = runCatching {
-                    val json = org.json.JSONObject(String(brut, Charsets.UTF_8)).getJSONArray("exercices")
-                    (0 until json.length()).map { i -> json.getJSONObject(i).let { e ->
-                        Exercise(e.getString("sousPartie"), e.getString("type"), e.getString("enonce"), e.getString("reponse"),
-                            e.getString("choix"), e.getString("correction"), e.getString("image"), e.getString("variables"), e.getString("figure"), e.getString("aide"),
-                            e.optString("ref", ""), file.name, e.getString("tolerance"), "", emptyList(), e.optString("palier", "").ifEmpty { null })
-                    } }
-                }.getOrDefault(emptyList())
-                val keyCounts = originals.groupingBy(::exerciseKey).eachCount()
-                originals.forEachIndexed { index, ex ->
-                    val identity = ex.identity.ifEmpty {
-                        val key = exerciseKey(ex)
-                        if ((keyCounts[key] ?: 0) > 1) "$key-$index" else key
-                    }
-                    val cle = ex.source + "|" + identity
-                    val etat = progress.state(cle)
-                    if (isSupportedExercise(ex) && !horsCompte(ex)) {
-                        dispoParSection[file.chapter] = (dispoParSection[file.chapter] ?: 0) + 1
-                        if (etat.second) resoluParSection[file.chapter] = (resoluParSection[file.chapter] ?: 0) + 1
-                    }
-                    if (etat.first > 0 && !etat.second && isSupportedExercise(ex)) revoirs.add(ex)
-                }
-            }
-            val domaines2 = dispoParSection.keys.sorted().map { section ->
-                Triple(section, resoluParSection[section] ?: 0, dispoParSection[section] ?: 0)
-            }
-            val videos = mutableListOf<Pair<String, String>>()
-            for (c in chapters) {
-                var numero = 0
-                for (t in c.topics) for (v in t.videos) {
-                    youtubeId(v)?.let { id ->
-                        numero++
-                        if (progress.videosVues.contains(id)) videos.add(Pair("$numero. ${t.title}", c.title))
-                    }
-                }
-            }
-            Triple(revoirs, domaines2, videos)
-        }
-        aRevoir = resultat.first
-        domaines = resultat.second
-        videosListees = resultat.third
-    }
     LazyColumn(modifier, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { AppHero("Mon espace", "Retrouve tes favoris et tes progrès.", accent) }
-        item { Text("Mes favoris", style = MaterialTheme.typography.titleLarge) }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Mes favoris", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                PastilleEspace("Sur cet appareil")
+            }
+        }
         val favoriteChapters = chapters.filter { progress.isFavorite(it.id) }
         if (favoriteChapters.isEmpty()) item {
             Card(Modifier.fillMaxWidth()) { Text("Ajoute un chapitre à tes favoris pour le retrouver ici.", Modifier.padding(18.dp)) }
@@ -1084,7 +1036,12 @@ internal fun levelInfoLine(videos: Int, notions: Int): String {
         }
         item { Text("Mon compte", style = MaterialTheme.typography.titleLarge) }
         item { Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(18.dp)) { Text("Compte élève", style = MaterialTheme.typography.titleMedium); Text("La connexion avec un code élève et la synchronisation avec le site ne sont pas encore disponibles dans l’application.") } } }
-        item { Text("Ma progression", style = MaterialTheme.typography.titleLarge) }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Ma progression", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                PastilleEspace("Sur cet appareil")
+            }
+        }
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 TuileProgress("${progress.solvedCount}", "Exercices réussis", Modifier.weight(1f))
@@ -1094,9 +1051,8 @@ internal fun levelInfoLine(videos: Int, notions: Int): String {
         }
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TuileProgress("${progress.serie}", if (progress.serie > 1) "Jours d’affilée 🔥" else "Jour d’affilée 🔥", Modifier.weight(1f))
+                TuileProgress("${progress.serie}", if (progress.serie > 1) "Jours d’affilé 🔥" else "Jour d’affilé 🔥", Modifier.weight(1f))
                 TuileProgress("${progress.defisJours.size}", "Défis réussis 🎯", Modifier.weight(1f))
-                TuileProgress("${progress.exosAujourdhui}", "Réussis aujourd’hui", Modifier.weight(1f))
             }
         }
         item { Text("Cette semaine", style = MaterialTheme.typography.titleLarge) }
@@ -1121,70 +1077,16 @@ internal fun levelInfoLine(videos: Int, notions: Int): String {
                 }
             }
         }
-        if (domaines.isNotEmpty()) {
-            item { Text("Par domaine", style = MaterialTheme.typography.titleLarge) }
-            item {
-                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
-                    Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        for ((section, reso, dispo) in domaines) {
-                            Column {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(section, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                                    Text("$reso/$dispo", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                                }
-                                LinearProgressIndicator(
-                                    progress = { if (dispo > 0) reso.toFloat() / dispo else 0f },
-                                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                                    color = accent.couleur(dark), trackColor = accent.couleur(dark).copy(alpha = 0.15f)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        item {
-            Text("Ces résultats restent sur cet appareil ; ils ne sont pas synchronisés avec le site.", modifier = Modifier.padding(4.dp), style = MaterialTheme.typography.bodySmall)
-        }
-        item { Text("À revoir", style = MaterialTheme.typography.titleLarge) }
-        if (aRevoir.isEmpty()) item {
-            Card(Modifier.fillMaxWidth()) { Text("Aucun exercice à revoir : continue comme ça !", Modifier.padding(18.dp)) }
-        } else {
-            items(aRevoir.take(12)) { ex ->
-                Card(onClick = { onOuvrirRevoir(ex) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
-                    Row(Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(40.dp).background(Color(0xFFFAbf26).copy(alpha = 0.18f), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-                            Text("↻", fontSize = 20.sp, color = Color(0xFFB87208))
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(ex.topic.ifEmpty { "Exercice à revoir" }, style = MaterialTheme.typography.titleSmall, maxLines = 2)
-                            Text(ex.source, style = MaterialTheme.typography.bodySmall, maxLines = 1)
-                        }
-                        Text("→", color = Color(0xFFB87208))
-                    }
-                }
-            }
-            item { Text("Les exercices déjà essayés sans succès, pour les retenter quand tu veux.", modifier = Modifier.padding(4.dp), style = MaterialTheme.typography.bodySmall) }
-        }
-        if (videosListees.isNotEmpty()) {
-            item { Text("Mes vidéos vues", style = MaterialTheme.typography.titleLarge) }
-            items(videosListees.take(10)) { (titre, chapitre) ->
-                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
-                    Row(Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(40.dp).background(Color(0xFFD93845).copy(alpha = 0.1f), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-                            Text("▶", fontSize = 18.sp, color = Color(0xFFD93845))
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column {
-                            Text(titre, style = MaterialTheme.typography.titleSmall)
-                            Text(chapitre, style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                }
-            }
-        }
+        item { Text("Ces résultats restent sur cet appareil ; ils ne sont pas synchronisés avec le site.", modifier = Modifier.padding(4.dp), style = MaterialTheme.typography.bodySmall) }
         item { TextButton(onClick = onEffacer) { Text("Effacer ma progression", color = MaterialTheme.colorScheme.error) } }
+    }
+}
+
+// Petite pastille d'entête, comme les badges iOS « Sur cet appareil ».
+@Composable internal fun PastilleEspace(texte: String) {
+    Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)) {
+        Text(texte, Modifier.padding(horizontal = 10.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
     }
 }
 
