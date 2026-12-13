@@ -6,13 +6,13 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <application android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:allowBackup="false" android:label="Quart d’Heure Maths" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity android:name=".MainActivity" android:exported="true" />
-        <activity-alias android:name=".MainActivityIconeClassique" android:enabled="true" android:exported="true" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:label="Quart d’Heure Maths" android:targetActivity=".MainActivity">
+        <activity-alias android:name=".MainActivityIconeClassique" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_classique" android:roundIcon="@mipmap/ic_launcher_classique" android:label="Quart d’Heure Maths" android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
-        <activity-alias android:name=".MainActivityIconeHivernale" android:enabled="false" android:exported="true" android:icon="@drawable/site_logo" android:label="Quart d’Heure Maths" android:targetActivity=".MainActivity">
+        <activity-alias android:name=".MainActivityIconeHivernale" android:enabled="true" android:exported="true" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:label="Quart d’Heure Maths" android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

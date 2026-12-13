@@ -1218,12 +1218,22 @@ internal fun levelInfoLine(videos: Int, notions: Int): String {
         item { Text("Icône de l’app", style = MaterialTheme.typography.titleLarge) }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                listOf("hivernale" to "❄️ Hivernale", "classique" to "📘 Classique").forEach { (id, etiquette) ->
-                    Surface(shape = RoundedCornerShape(14.dp),
-                        color = if (apparence.icone == id) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surface,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, if (apparence.icone == id) MaterialTheme.colorScheme.primary else Color.Gray.copy(alpha = 0.4f)),
-                        onClick = { apparence.changerIcone(id); RappelsQuotidiens.changerIcone(context, id) }) {
-                        Text(etiquette, Modifier.padding(horizontal = 14.dp, vertical = 10.dp), fontWeight = FontWeight.Bold)
+                listOf("hivernale" to R.drawable.apercu_hivernale, "classique" to R.drawable.apercu_classique).forEach { (id, apercu) ->
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Image(painterResource(apercu), "Icône ${if (id == "hivernale") "hivernale" else "classique"}",
+                            modifier = Modifier.size(72.dp).clip(RoundedCornerShape(16.dp))
+                                .border(if (apparence.icone == id) 3.dp else 1.dp,
+                                    if (apparence.icone == id) MaterialTheme.colorScheme.primary else Color.Gray.copy(alpha = 0.4f),
+                                    RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop)
+                        Spacer(Modifier.height(6.dp))
+                        Surface(shape = RoundedCornerShape(50),
+                            color = if (apparence.icone == id) MaterialTheme.colorScheme.primary else Color.Transparent,
+                            onClick = { apparence.changerIcone(id); RappelsQuotidiens.changerIcone(context, id) }) {
+                            Text(if (id == "hivernale") "❄️ Hivernale" else "📘 Classique",
+                                Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                fontWeight = FontWeight.Bold, fontSize = 12.sp,
+                                color = if (apparence.icone == id) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+                        }
                     }
                 }
             }
