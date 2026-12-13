@@ -51,6 +51,11 @@ object Accents {
 
 fun AccentData.couleur(dark: Boolean): Color =
     if (dark) Color(dr / 255f, dg / 255f, db / 255f) else Color(lr / 255f, lg / 255f, lb / 255f)
+internal fun AccentData.heroHaut(): Color = Color(tr, tg, tb)
+internal fun AccentData.heroBas(): Color = Color(br, bg, bb)
+internal fun AccentData.accueilHaut(dark: Boolean): Color = couleur(dark).copy(alpha = if (dark) 0.30f else 0.22f)
+internal fun AccentData.accueilBas(dark: Boolean): Color = couleur(dark).copy(alpha = 0.0f)
+
 
 fun AccentData.heroHaut(): Color = Color(tr / 255f, tg / 255f, tb / 255f)
 
