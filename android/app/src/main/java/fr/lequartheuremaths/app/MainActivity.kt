@@ -460,6 +460,18 @@ class MainActivity : ComponentActivity() {
         }
     }
     BackHandler(enabled = feteSerie != null || revoir != null || drill != null || autoNotion != null || mesAuto || flashOuvert || marathonOuvert || showSettings || showProgress || video != null || exercise != null || course != null || topic != null || chapter != null || level != null) { back() }
+    // Changer d'onglet ou re-taper l'onglet courant ramène au menu principal de cet onglet.
+    fun reinitialiserOnglet() {
+        revoir = null; drill = null; autoNotion = null; mesAuto = false
+        flashOuvert = false; marathonOuvert = false
+        video = null; exercise = null; course = null
+        topic = null; chapter = null; level = null
+        defiOuvert = false; confirmReset = false
+        exercises = emptyList(); courses = emptyList(); missingList = emptyList()
+        exercisesLoading = false; exercisesError = false
+        pools = null; autoFichiers = emptyList()
+        search = ""; globalSearch = ""
+    }
     // Étincelle de la flamme à chaque exercice réussi ; grand écran de fête uniquement si la série gagne un jour.
     LaunchedEffect(progress.revision) {
         if (progress.succesRevision > 0) {
@@ -528,7 +540,7 @@ class MainActivity : ComponentActivity() {
     }
     LaunchedEffect(level, chapters, files) {
         val l = level ?: return@LaunchedEffect
-        if (mesAuto && autoFichiers.isEmpty()) {
+        if (mesAuto) {
             autoFichiers = files.filter { f -> chapters.any { it.level == l.id && estChapitreEntree(it.title) && canonical(it.title) == canonical(f.chapter) } }
         }
     }
@@ -536,9 +548,9 @@ class MainActivity : ComponentActivity() {
         SiteFond(dark, apparence.motif, apparence.palette, Accents.par(apparence.accent).couleur(dark), Modifier.fillMaxSize())
     Scaffold(containerColor = Color.Transparent, bottomBar = {
         NavigationBar {
-            NavigationBarItem(selected = !showProgress && !showSettings, onClick = { showProgress = false; showSettings = false }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Accueil") })
-            NavigationBarItem(selected = showProgress, onClick = { showProgress = true; showSettings = false }, icon = { Icon(Icons.Default.Person, null) }, label = { Text("Mon espace") })
-            NavigationBarItem(selected = showSettings, onClick = { showSettings = true; showProgress = false }, icon = { Icon(Icons.Default.Settings, null) }, label = { Text("Réglages") })
+            NavigationBarItem(selected = !showProgress && !showSettings, onClick = { reinitialiserOnglet(); showProgress = false; showSettings = false }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Accueil") })
+            NavigationBarItem(selected = showProgress, onClick = { reinitialiserOnglet(); showProgress = true; showSettings = false }, icon = { Icon(Icons.Default.Person, null) }, label = { Text("Mon espace") })
+            NavigationBarItem(selected = showSettings, onClick = { reinitialiserOnglet(); showSettings = true; showProgress = false }, icon = { Icon(Icons.Default.Settings, null) }, label = { Text("Réglages") })
         }
     }, topBar = {
         TopAppBar(title = { Text(when {
