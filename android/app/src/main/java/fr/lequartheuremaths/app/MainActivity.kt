@@ -490,10 +490,11 @@ class MainActivity : ComponentActivity() {
         documentsCharges = store.documents
         versionContenu = store.contentVersion
         portee.launch {
-            store.reloadRemote()
+            val change = runCatching { store.reloadRemote() }.getOrDefault(false)
             annonce = store.annonce
             documentsCharges = store.documents
             versionContenu = store.contentVersion
+            if (change) rechargerCatalogue()
         }
     }
     val cycleVie = LocalLifecycleOwner.current
@@ -501,21 +502,23 @@ class MainActivity : ComponentActivity() {
         val observateur = LifecycleEventObserver { _, evenement ->
             if (evenement == Lifecycle.Event.ON_RESUME) {
                 portee.launch {
-                    store.reloadRemote()
+                    val change = runCatching { store.reloadRemote() }.getOrDefault(false)
                     annonce = store.annonce
                     documentsCharges = store.documents
                     versionContenu = store.contentVersion
+                    if (change) rechargerCatalogue()
                 }
             }
         }
         cycleVie.lifecycle.addObserver(observateur)
         onDispose { cycleVie.lifecycle.removeObserver(observateur) }
     }
-    LaunchedEffect(retry) {
+    suspend fun rechargerCatalogue() {
         loading = true
         try { val catalog = fetchChapters(store); chapters = catalog.chapters; files = catalog.files; error = false } catch (_: Exception) { error = true }
         loading = false
     }
+    LaunchedEffect(retry) { rechargerCatalogue() }
     LaunchedEffect(topic, chapter) {
         val t = topic; val c = chapter
         if (t != null && c != null) {
@@ -1143,8 +1146,10 @@ internal fun levelInfoLine(videos: Int, notions: Int): String {
 @Composable private fun SettingsContent(apparence: Apparence, progress: LocalProgress, dark: Boolean, modifier: Modifier = Modifier) {
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
+    val porteeSettings = rememberCoroutineScope()
     var legal by remember { mutableStateOf<String?>(null) }
     var versionContenu by remember { mutableStateOf("") }
+    var majContenu by remember { mutableStateOf<String?>(null) }
     val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "—" }.getOrDefault("—") }
     var rappelActif by remember { mutableStateOf(RappelsQuotidiens.actif(context)) }
     var rappelHeure by remember { mutableIntStateOf(RappelsQuotidiens.heure(context)) }
@@ -1329,6 +1334,20 @@ internal fun levelInfoLine(videos: Int, notions: Int): String {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 LigneAPropos("Version", version)
                 LigneAPropos("Version du contenu", versionContenu.ifEmpty { "—" })
+                TextButton(onClick = {
+                    majContenu = "Vérification…"
+                    porteeSettings.launch {
+                        val catalogue = CatalogueDistant(context)
+                        val change = runCatching { catalogue.reloadRemote() }.getOrDefault(false)
+                        versionContenu = catalogue.contentVersion
+                        majContenu = when {
+                            change -> "Mise à jour installée ✓"
+                            catalogue.contentVersion == "Embarquée" -> "Impossible de vérifier (connexion ?)"
+                            else -> "Déjà à jour ✓"
+                        }
+                    }
+                }) { Text("Vérifier les mises à jour du contenu") }
+                majContenu?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 LigneAPropos("Langue de l’interface", "Français")
                 TextButton(onClick = { legal = "mentions" }) { Text("Mentions légales") }
                 TextButton(onClick = { legal = "privacy" }) { Text("Données personnelles") }

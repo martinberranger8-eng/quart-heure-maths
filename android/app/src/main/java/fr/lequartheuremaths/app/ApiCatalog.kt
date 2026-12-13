@@ -7,6 +7,8 @@ package fr.lequartheuremaths.app
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -161,9 +163,16 @@ internal class CatalogueDistant(context: Context) {
             File(staging, "site.json").writeBytes(site)
             // Téléchargements en parallèle : la mise à jour du catalogue est bien plus
             // rapide qu'en séquentiel.
+            // Comme URLSession côté iOS : au plus 6 connexions simultanées, sinon
+            // les centaines de requêtes saturent le réseau et le refresh échoue.
+            val limite = Semaphore(6)
             val telechargements = coroutineScope {
-                val taches = manifest.exercices.map { id -> async { Pair("ex:$id", telecharger("exercices/$id.json")?.first) } } +
-                    manifest.variants.map { id -> async { Pair("va:$id", telecharger("variants/$id.json")?.first) } }
+                val taches = manifest.exercices.map { id -> async {
+                    limite.withPermit { Pair("ex:$id", telecharger("exercices/$id.json")?.first) }
+                } } +
+                    manifest.variants.map { id -> async {
+                        limite.withPermit { Pair("va:$id", telecharger("variants/$id.json")?.first) }
+                    } }
                 taches.awaitAll()
             }
             for ((cle, donnees) in telechargements) {
