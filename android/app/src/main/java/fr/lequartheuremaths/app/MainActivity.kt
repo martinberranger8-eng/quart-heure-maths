@@ -472,6 +472,11 @@ class MainActivity : ComponentActivity() {
         pools = null; autoFichiers = emptyList()
         search = ""; globalSearch = ""
     }
+    suspend fun rechargerCatalogue() {
+        loading = true
+        try { val catalog = fetchChapters(store); chapters = catalog.chapters; files = catalog.files; error = false } catch (_: Exception) { error = true }
+        loading = false
+    }
     // Étincelle de la flamme à chaque exercice réussi ; grand écran de fête uniquement si la série gagne un jour.
     LaunchedEffect(progress.revision) {
         if (progress.succesRevision > 0) {
@@ -512,11 +517,6 @@ class MainActivity : ComponentActivity() {
         }
         cycleVie.lifecycle.addObserver(observateur)
         onDispose { cycleVie.lifecycle.removeObserver(observateur) }
-    }
-    suspend fun rechargerCatalogue() {
-        loading = true
-        try { val catalog = fetchChapters(store); chapters = catalog.chapters; files = catalog.files; error = false } catch (_: Exception) { error = true }
-        loading = false
     }
     LaunchedEffect(retry) { rechargerCatalogue() }
     LaunchedEffect(topic, chapter) {
